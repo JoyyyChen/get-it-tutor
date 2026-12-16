@@ -61,6 +61,15 @@ export const useAuthStore = defineStore('auth', () => {
     return info
   }
 
+  function setProfileInitialized(initialized: boolean) {
+    if (!user.value) return
+    user.value = {
+      ...user.value,
+      profileInitialized: initialized
+    }
+    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user.value))
+  }
+
   function logout() {
     clearAuth()
   }
@@ -76,6 +85,7 @@ export const useAuthStore = defineStore('auth', () => {
     register,
     loginAsGuest,
     fetchMe,
+    setProfileInitialized,
     logout
   }
 })

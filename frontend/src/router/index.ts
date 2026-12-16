@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import MainLayout from '@/layouts/MainLayout.vue'
 import LoginView from '@/views/LoginView.vue'
+import OnboardingView from '@/views/OnboardingView.vue'
 import PlaceholderModuleView from '@/views/PlaceholderModuleView.vue'
 
 const router = createRouter({
@@ -52,11 +53,10 @@ const router = createRouter({
         {
           path: 'onboarding',
           name: 'onboarding',
-          component: PlaceholderModuleView,
+          component: OnboardingView,
           meta: {
             requiresAuth: true,
-            title: '定级与规则',
-            description: '6 领域能力定级、默认词表反选、禁用词与防高估边界配置（将在第 2 次变更接入）。'
+            title: '定级与规则'
           }
         },
         {

@@ -111,6 +111,25 @@ async function handleLogout() {
         </span>
       </div>
 
+      <!-- Onboarding Guide Banner -->
+      <div
+        v-if="authStore.user && !authStore.user.profileInitialized && route.path !== '/onboarding'"
+        data-testid="onboarding-guide-banner"
+        class="bg-blue-50 border-b border-blue-200 px-6 py-2.5 flex items-center justify-between gap-4 text-xs text-blue-900"
+      >
+        <span>
+          尚未完成能力定级：花 2 分钟设定你的 6 领域知识基线与表达规则，让后续讲解更贴合你的真实水平。
+        </span>
+        <el-button
+          type="primary"
+          size="small"
+          data-testid="go-onboarding-btn"
+          @click="router.push('/onboarding')"
+        >
+          去完成定级
+        </el-button>
+      </div>
+
       <!-- Top Header -->
       <header
         class="h-16 bg-white border-b border-slate-200 px-6 flex items-center justify-between shrink-0"

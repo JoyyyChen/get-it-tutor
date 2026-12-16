@@ -20,28 +20,29 @@ import java.util.Map;
 public class GuestSeedDataFactory {
 
     private final ObjectMapper objectMapper;
+    private final DefaultVocabCatalog defaultVocabCatalog;
 
     public TutorProfile buildSeedProfile(Long userId) {
         Map<String, String> tiers = new LinkedHashMap<>();
         tiers.put("code", "L2");
         tiers.put("dsa", "L2");
-        tiers.put("database", "L2");
-        tiers.put("tooling", "L2");
         tiers.put("systems", "L1");
         tiers.put("network", "L1");
+        tiers.put("database", "L2");
+        tiers.put("tooling", "L2");
+
+        Map<String, List<String>> uncheckedVocab = new LinkedHashMap<>();
+        uncheckedVocab.put("systems", List.of("内存"));
+        uncheckedVocab.put("network", List.of("HTTP"));
 
         return TutorProfile.builder()
                 .userId(userId)
                 .initialized(true)
                 .tiersJson(toJson(tiers))
-                .languagesJson(toJson(List.of("Java", "Python", "SQL")))
-                .scaffoldsJson(toJson(List.of(
-                        "先用工程类比建立直觉，再落到底层机制",
-                        "用因果链拆解每个状态转换",
-                        "结合真实线上排查场景加深记忆"
-                )))
-                .uncheckedVocabJson(toJson(List.of("多级页表映射", "TCP 半关闭状态")))
-                .bannedWordsJson(toJson(List.of("显然", "显而易见", "众所周知", "很简单")))
+                .languagesJson(toJson(List.of("Java", "Python")))
+                .scaffoldsJson(toJson(List.of("analogy", "diagram", "code_trace")))
+                .uncheckedVocabJson(toJson(uncheckedVocab))
+                .bannedWordsJson(toJson(defaultVocabCatalog.getDefaultBannedWords()))
                 .boundariesJson(toJson(List.of(
                         "会写 SQL CRUD 不等于理解 InnoDB 间隙锁与 MVCC",
                         "背过三次握手不等于理解 TIME_WAIT 与端口耗尽"

@@ -25,7 +25,7 @@ public class JsonbStringTypeHandler extends BaseTypeHandler<String> {
                 throw new SQLException("Failed to bind JSONB parameter", ex);
             }
         } else {
-            ps.setString(i, parameter);
+            ps.setBytes(i, parameter.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         }
     }
 
