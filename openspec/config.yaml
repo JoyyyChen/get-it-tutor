@@ -1,0 +1,20 @@
+schema: spec-driven
+skillsScope: project
+
+context: |
+  - 技术栈：后端 Java 21、Spring Boot 3.5、Spring AI、MyBatis-Plus；前端 Vue 3、Vite、TypeScript、Tailwind CSS、Element Plus、ECharts、Mermaid；部署使用 Docker Compose + Nginx
+  - 数据库：PostgreSQL，业务表在 public schema，PgVector 向量表在 vector schema（不依赖 CREATE SCHEMA 权限）；对话历史持久化入库
+  - 模型与向量：分步讲解用 DeepSeek SSE 流式输出，判分与制卡用结构化输出（Structured Output），Embedding 统一使用 DashScope 在线 API（text-embedding-v3）；PgVector 按 metadata 区分 personal_point（按 userId 隔离）与 public_kb（全局只读）
+  - 状态机边界：教学阶段与知识点掌握状态只由 Java 确定性状态机写入；大模型只负责诊断、拆解、出题和判分，不得直接越权修改状态
+  - 文档语言：所有 proposal、specs、design、tasks 一律使用中文编写
+  - 第一阶段边界：第一阶段（MVP）按六次变更依次推进（账号与游客体验 → 定级档案 → 辅导会话 → 知识卡片 → 间隔复习 → 个人档案页），不做 PDF 导出、操作撤销（Undo）和对比评测实验
+  - 密钥安全：仓库内禁止写入任何真实 API Key 或数据库密码，仅提供 .env.example 占位符
+
+rules:
+  proposal:
+    - 必须明确列出本次变更「不做什么」（范围之外）
+  specs:
+    - 必须写成可观察的界面或接口行为，便于直接验收
+    - 涉及用户读写的数据必须明确说明独立游客账号的数据隔离与过期清理行为
+  tasks:
+    - 任务必须拆到一次能够独立完成的粒度，且每组或每项任务必须附带可执行的验证方式
