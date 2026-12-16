@@ -3,6 +3,7 @@ import { useAuthStore } from '@/stores/auth'
 import MainLayout from '@/layouts/MainLayout.vue'
 import LoginView from '@/views/LoginView.vue'
 import OnboardingView from '@/views/OnboardingView.vue'
+import WorkspaceView from '@/views/WorkspaceView.vue'
 import PlaceholderModuleView from '@/views/PlaceholderModuleView.vue'
 
 const router = createRouter({
@@ -23,11 +24,10 @@ const router = createRouter({
         {
           path: 'workspace',
           name: 'workspace',
-          component: PlaceholderModuleView,
+          component: WorkspaceView,
           meta: {
             requiresAuth: true,
-            title: '辅导工作台',
-            description: '苏格拉底式分步诊断与讲解工作台（将在第 3 次变更接入 DeepSeek SSE 流式辅导与双路检索）。'
+            title: '辅导工作台'
           }
         },
         {

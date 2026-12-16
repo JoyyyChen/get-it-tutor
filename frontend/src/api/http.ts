@@ -10,6 +10,14 @@ export function setUnauthorizedHandler(handler: () => void) {
   unauthorizedHandler = handler
 }
 
+export function triggerUnauthorized() {
+  localStorage.removeItem(TOKEN_STORAGE_KEY)
+  localStorage.removeItem(USER_STORAGE_KEY)
+  if (unauthorizedHandler) {
+    unauthorizedHandler()
+  }
+}
+
 const http = axios.create({
   baseURL: '/api',
   timeout: 15000,

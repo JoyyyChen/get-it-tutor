@@ -13,6 +13,37 @@ spring:
     init:
       mode: always
       schema-locations: classpath:db/schema.sql
+  ai:
+    model:
+      chat: ${SPRING_AI_CHAT_MODEL:deepseek}
+      embedding: ${SPRING_AI_EMBEDDING_MODEL:openai}
+      image: none
+      moderation: none
+      audio:
+        speech: none
+        transcription: none
+    deepseek:
+      base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
+      api-key: ${DEEPSEEK_API_KEY:placeholder-deepseek-api-key}
+      chat:
+        options:
+          model: ${DEEPSEEK_MODEL:deepseek-chat}
+          temperature: 0.4
+    openai:
+      base-url: ${DASHSCOPE_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
+      api-key: ${DASHSCOPE_API_KEY:placeholder-dashscope-api-key}
+      embedding:
+        options:
+          model: ${DASHSCOPE_EMBEDDING_MODEL:text-embedding-v3}
+          dimensions: 1024
+    vectorstore:
+      pgvector:
+        initialize-schema: false
+        schema-name: vector
+        table-name: tutor_vector_store
+        dimensions: 1024
+        distance-type: COSINE_DISTANCE
+        index-type: HNSW
 
 mybatis-plus:
   configuration:
@@ -27,3 +58,8 @@ app:
   guest:
     ttl-hours: 24
     rate-limit-per-minute: 10
+  ai:
+    llm-enabled: ${APP_AI_LLM_ENABLED:true}
+  vector:
+    pgvector-enabled: ${APP_VECTOR_PGVECTOR_ENABLED:true}
+    public-kb-auto-ingest: ${APP_VECTOR_PUBLIC_KB_AUTO_INGEST:true}

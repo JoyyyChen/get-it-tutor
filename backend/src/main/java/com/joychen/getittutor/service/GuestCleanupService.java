@@ -3,6 +3,7 @@ package com.joychen.getittutor.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.joychen.getittutor.entity.TutorUser;
 import com.joychen.getittutor.mapper.TutorUserMapper;
+import com.joychen.getittutor.vector.KnowledgeVectorGateway;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -18,6 +19,7 @@ import java.util.List;
 public class GuestCleanupService {
 
     private final TutorUserMapper tutorUserMapper;
+    private final KnowledgeVectorGateway knowledgeVectorGateway;
 
     @Scheduled(cron = "0 0 * * * *")
     public int cleanupExpiredGuests() {
@@ -52,6 +54,6 @@ public class GuestCleanupService {
      * 预留扩展点：第 3 次变更接入 PgVector 后在此清理该用户的 personal_point 向量数据。
      */
     protected void onUserDeleted(Long userId) {
-        // Reserved hook for PgVector personal_point cleanup in Change 3
+        knowledgeVectorGateway.deleteByUserId(userId);
     }
 }

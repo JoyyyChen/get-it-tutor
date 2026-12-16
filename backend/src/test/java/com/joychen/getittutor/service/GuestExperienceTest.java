@@ -2,9 +2,14 @@ package com.joychen.getittutor.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.joychen.getittutor.entity.TutorKnowledgePoint;
 import com.joychen.getittutor.entity.TutorUser;
+import com.joychen.getittutor.mapper.TutorKnowledgePointMapper;
 import com.joychen.getittutor.mapper.TutorUserMapper;
 import com.joychen.getittutor.security.JwtUtil;
+import com.joychen.getittutor.vector.InMemoryKnowledgeVectorGateway;
+import com.joychen.getittutor.vector.KnowledgeVectorGateway;
+import com.joychen.getittutor.vector.PublicKbIngestionRunner;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -59,12 +64,25 @@ class GuestExperienceTest {
     private TutorUserMapper tutorUserMapper;
 
     @Autowired
+    private TutorKnowledgePointMapper tutorKnowledgePointMapper;
+
+    @Autowired
+    private KnowledgeVectorGateway knowledgeVectorGateway;
+
+    @Autowired
+    private InMemoryKnowledgeVectorGateway inMemoryKnowledgeVectorGateway;
+
+    @Autowired
+    private PublicKbIngestionRunner publicKbIngestionRunner;
+
+    @Autowired
     private JwtUtil jwtUtil;
 
     @BeforeEach
     void setUp() {
         jdbcTemplate.execute("DELETE FROM tutor_users");
         guestRateLimiter.reset();
+        inMemoryKnowledgeVectorGateway.clearAll();
     }
 
     @Test
@@ -180,9 +198,40 @@ class GuestExperienceTest {
         long u1Id = u1.path("user").path("id").asLong();
         String u1Token = u1.path("token").asText();
 
+        // Populate public_kb and personal_point vectors for G1, G2, and formal user U1
+        publicKbIngestionRunner.ingestAll();
+        long publicKbBefore = knowledgeVectorGateway.countPublicKbChunks();
+        assertThat(publicKbBefore).isGreaterThan(0);
+
+        knowledgeVectorGateway.searchPersonalPoints(g1Id, "TIME_WAIT", 5);
+        knowledgeVectorGateway.searchPersonalPoints(g2Id, "TIME_WAIT", 5);
+        TutorKnowledgePoint u1Point = TutorKnowledgePoint.builder()
+                .userId(u1Id)
+                .name("B+ 树索引与回表")
+                .domainsJson("[\"database\"]")
+                .status("learned")
+                .keyMaterialJson("[]")
+                .signalsJson("[]")
+                .box(1)
+                .createdAt(OffsetDateTime.now())
+                .updatedAt(OffsetDateTime.now())
+                .build();
+        tutorKnowledgePointMapper.insert(u1Point);
+        knowledgeVectorGateway.upsertPersonalPoint(u1Point);
+
+        assertThat(knowledgeVectorGateway.countPersonalPoints(g1Id)).isEqualTo(5);
+        assertThat(knowledgeVectorGateway.countPersonalPoints(g2Id)).isEqualTo(5);
+        assertThat(knowledgeVectorGateway.countPersonalPoints(u1Id)).isEqualTo(1);
+
         // Execute cleanup
         int cleaned = guestCleanupService.cleanupExpiredGuests();
         assertThat(cleaned).isEqualTo(1);
+
+        // Verify G1 personal_point vectors are deleted while G2, U1, and public_kb remain intact
+        assertThat(knowledgeVectorGateway.countPersonalPoints(g1Id)).isZero();
+        assertThat(knowledgeVectorGateway.countPersonalPoints(g2Id)).isEqualTo(5);
+        assertThat(knowledgeVectorGateway.countPersonalPoints(u1Id)).isEqualTo(1);
+        assertThat(knowledgeVectorGateway.countPublicKbChunks()).isEqualTo(publicKbBefore);
 
         // Verify G1 and all 6 child tables are completely gone
         assertThat(countRows("tutor_users", "id", g1Id)).isZero();

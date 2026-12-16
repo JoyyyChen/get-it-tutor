@@ -8,6 +8,18 @@ spring:
     init:
       mode: always
       schema-locations: classpath:db/schema.sql
+  autoconfigure:
+    exclude:
+      - org.springframework.ai.vectorstore.pgvector.autoconfigure.PgVectorStoreAutoConfiguration
+  ai:
+    model:
+      chat: none
+      embedding: none
+      image: none
+      moderation: none
+      audio:
+        speech: none
+        transcription: none
 
 app:
   jwt:
@@ -16,3 +28,8 @@ app:
   guest:
     ttl-hours: 24
     rate-limit-per-minute: 10
+  ai:
+    llm-enabled: false
+  vector:
+    pgvector-enabled: false
+    public-kb-auto-ingest: false
