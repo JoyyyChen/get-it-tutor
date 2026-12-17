@@ -104,8 +104,39 @@ CREATE TABLE IF NOT EXISTS tutor_review_logs (
     result VARCHAR(32) NOT NULL,
     via VARCHAR(32) NOT NULL DEFAULT 'card',
     note TEXT,
-    reviewed_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+    reviewed_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    card_id BIGINT,
+    box_before INT,
+    box_after INT,
+    status_before VARCHAR(32),
+    status_after VARCHAR(32),
+    stage_reached SMALLINT
 );
+
+-- 已有 PostgreSQL 实例上 CREATE TABLE IF NOT EXISTS 不会补列；这些语句不含外键，可重复执行。
+ALTER TABLE tutor_review_logs ADD COLUMN IF NOT EXISTS card_id BIGINT;
+ALTER TABLE tutor_review_logs ADD COLUMN IF NOT EXISTS box_before INT;
+ALTER TABLE tutor_review_logs ADD COLUMN IF NOT EXISTS box_after INT;
+ALTER TABLE tutor_review_logs ADD COLUMN IF NOT EXISTS status_before VARCHAR(32);
+ALTER TABLE tutor_review_logs ADD COLUMN IF NOT EXISTS status_after VARCHAR(32);
+ALTER TABLE tutor_review_logs ADD COLUMN IF NOT EXISTS stage_reached SMALLINT;
 
 CREATE INDEX IF NOT EXISTS idx_tutor_review_logs_user
     ON tutor_review_logs (user_id, reviewed_at);
+
+CREATE TABLE IF NOT EXISTS tutor_review_items (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES tutor_users(id) ON DELETE CASCADE,
+    point_id BIGINT NOT NULL REFERENCES tutor_knowledge_points(id) ON DELETE CASCADE,
+    card_id BIGINT NOT NULL REFERENCES tutor_review_cards(id) ON DELETE CASCADE,
+    stage SMALLINT NOT NULL DEFAULT 1,
+    status VARCHAR(32) NOT NULL DEFAULT 'active',
+    result VARCHAR(32),
+    walkthrough_text TEXT,
+    last_feedback_json JSONB NOT NULL DEFAULT '{}',
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_tutor_review_items_user_status
+    ON tutor_review_items (user_id, status, updated_at);

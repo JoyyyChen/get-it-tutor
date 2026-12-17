@@ -31,4 +31,16 @@ public class TutorReviewLog {
     private String note;
 
     private OffsetDateTime reviewedAt;
+
+    private Long cardId;
+
+    private Integer boxBefore;
+
+    private Integer boxAfter;
+
+    private String statusBefore;
+
+    private String statusAfter;
+
+    private Integer stageReached;
 }

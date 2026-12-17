@@ -19,6 +19,8 @@ public class StubTutorLlmGateway implements TutorLlmGateway {
     private volatile QuizQuestionResult nextQuizQuestion;
     private volatile QuizGradeResult nextQuizGrade;
     private volatile CardDraftResult nextCardDraft;
+    private volatile ReviewGradeResult nextReviewGrade;
+    private volatile String nextReviewWalkthrough;
     private volatile boolean throwParseError = false;
 
     public void setNextDiagnosisMenu(DiagnosisMenuResult nextDiagnosisMenu) {
@@ -41,6 +43,14 @@ public class StubTutorLlmGateway implements TutorLlmGateway {
         this.nextCardDraft = nextCardDraft;
     }
 
+    public void setNextReviewGrade(ReviewGradeResult nextReviewGrade) {
+        this.nextReviewGrade = nextReviewGrade;
+    }
+
+    public void setNextReviewWalkthrough(String nextReviewWalkthrough) {
+        this.nextReviewWalkthrough = nextReviewWalkthrough;
+    }
+
     public void setThrowParseError(boolean throwParseError) {
         this.throwParseError = throwParseError;
     }
@@ -51,6 +61,8 @@ public class StubTutorLlmGateway implements TutorLlmGateway {
         this.nextQuizQuestion = null;
         this.nextQuizGrade = null;
         this.nextCardDraft = null;
+        this.nextReviewGrade = null;
+        this.nextReviewWalkthrough = null;
         this.throwParseError = false;
     }
 
@@ -155,6 +167,52 @@ public class StubTutorLlmGateway implements TutorLlmGateway {
             return StructuredOutputValidator.validateCardDraft(nextCardDraft);
         }
         return StructuredOutputValidator.validateCardDraft(buildDefaultCardDraft(request));
+    }
+
+    @Override
+    public ReviewGradeResult gradeReviewAnswer(ReviewGradeRequest request) {
+        if (throwParseError) {
+            throw new BusinessException(HttpStatus.BAD_GATEWAY, "模型复习判分解析失败，请稍后重试");
+        }
+        if (nextReviewGrade != null) {
+            return StructuredOutputValidator.validateReviewGrade(nextReviewGrade);
+        }
+        boolean passed = StructuredOutputValidator.reviewAnswerLooksPassing(
+                request.userAnswer(),
+                request.pointName(),
+                request.standard(),
+                request.causalChain()
+        );
+        if (passed) {
+            List<String> matched = cleanList(request.causalChain());
+            if (matched.isEmpty()) {
+                matched = List.of("覆盖了核心因果");
+            }
+            return StructuredOutputValidator.validateReviewGrade(new ReviewGradeResult(
+                    true,
+                    matched,
+                    List.of(),
+                    "你已经把核心因果说出来了。"
+            ));
+        }
+        return StructuredOutputValidator.validateReviewGrade(new ReviewGradeResult(
+                false,
+                List.of(),
+                List.of("未说清核心因果"),
+                "还没有把触发条件和结果串起来。可以再试一次，或进入下一阶看看提示。"
+        ));
+    }
+
+    @Override
+    public String generateReviewWalkthrough(ReviewWalkthroughRequest request) {
+        if (nextReviewWalkthrough != null && !nextReviewWalkthrough.isBlank()) {
+            try {
+                return StructuredOutputValidator.validateReviewWalkthrough(nextReviewWalkthrough);
+            } catch (BusinessException ex) {
+                return StructuredOutputValidator.fallbackReviewWalkthrough(request);
+            }
+        }
+        return StructuredOutputValidator.fallbackReviewWalkthrough(request);
     }
 
     private CardDraftResult buildDefaultCardDraft(CardDraftRequest request) {

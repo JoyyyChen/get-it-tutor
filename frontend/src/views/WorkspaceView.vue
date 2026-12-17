@@ -624,6 +624,7 @@ onMounted(async () => {
             @go-onboarding="router.push('/onboarding')"
             @new-session="startNewQuestionMode"
             @generate-card="handleGenerateCard"
+            @go-review="router.push('/review')"
           />
 
           <!-- Parked / Blocked Banner -->

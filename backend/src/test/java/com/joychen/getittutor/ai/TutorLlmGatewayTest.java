@@ -11,6 +11,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.context.ActiveProfiles;
 
+import java.lang.reflect.RecordComponent;
 import java.util.Arrays;
 import java.util.List;
 
@@ -168,6 +169,139 @@ class TutorLlmGatewayTest {
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_GATEWAY))
                 .hasMessageContaining("重试");
+    }
+
+    @Test
+    void stubReviewGradeIsDeterministicAndDoesNotCarryStateFields() throws Exception {
+        TutorLlmGateway.ReviewGradeRequest request = sampleReviewGradeRequest(
+                "主动关闭后要等 2MSL，这样迟到报文就不会被当成新连接。");
+
+        TutorLlmGateway.ReviewGradeResult first = tutorLlmGateway.gradeReviewAnswer(request);
+        TutorLlmGateway.ReviewGradeResult second = tutorLlmGateway.gradeReviewAnswer(request);
+
+        assertThat(first).isEqualTo(second);
+        assertThat(first.passed()).isTrue();
+        assertThat(first.missingPoints()).isEmpty();
+        assertThat(first.matchedPoints()).contains("等待 2MSL");
+        assertThat(first.feedback()).isNotBlank();
+
+        JsonNode serialized = objectMapper.readTree(objectMapper.writeValueAsString(first));
+        assertThat(serialized.has("passed")).isTrue();
+        assertThat(serialized.has("matchedPoints")).isTrue();
+        assertThat(serialized.has("missingPoints")).isTrue();
+        assertThat(serialized.has("feedback")).isTrue();
+        assertThat(serialized.has("status")).isFalse();
+        assertThat(serialized.has("box")).isFalse();
+        assertThat(serialized.has("nextReviewDate")).isFalse();
+        assertThat(Arrays.stream(TutorLlmGateway.ReviewGradeResult.class.getRecordComponents())
+                .map(RecordComponent::getName))
+                .containsExactly("passed", "matchedPoints", "missingPoints", "feedback");
+    }
+
+    @Test
+    void stubReviewGradeUsesLengthOrKeywordAndRejectsBlankOrRepetitiveAnswers() {
+        assertThat(tutorLlmGateway.gradeReviewAnswer(sampleReviewGradeRequest("2MSL")).passed()).isTrue();
+        assertThat(tutorLlmGateway.gradeReviewAnswer(
+                sampleReviewGradeRequest("今天先把触发和结果按顺序讲完")).passed()).isTrue();
+
+        TutorLlmGateway.ReviewGradeResult repetitive = tutorLlmGateway.gradeReviewAnswer(
+                sampleReviewGradeRequest("aaaaaaaaaa"));
+        assertThat(repetitive.passed()).isFalse();
+        assertThat(repetitive.missingPoints()).containsExactly("未说清核心因果");
+
+        TutorLlmGateway.ReviewGradeResult blank = tutorLlmGateway.gradeReviewAnswer(sampleReviewGradeRequest("   "));
+        assertThat(blank.passed()).isFalse();
+        assertThat(blank.feedback()).contains("触发条件");
+    }
+
+    @Test
+    void reviewGradeValidatorRejectsBrokenOutputAndDowngradesFalsePass() {
+        assertThatThrownBy(() -> StructuredOutputValidator.validateReviewGrade(null))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_GATEWAY))
+                .hasMessageContaining("重试");
+        assertThatThrownBy(() -> StructuredOutputValidator.validateReviewGrade(
+                new TutorLlmGateway.ReviewGradeResult(true, List.of("要点"), List.of(), "  ")))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("重试");
+
+        TutorLlmGateway.ReviewGradeResult sanitized = StructuredOutputValidator.validateReviewGrade(
+                new TutorLlmGateway.ReviewGradeResult(true, List.of("触发"), List.of("结果"), "还差结果"));
+        assertThat(sanitized.passed()).isFalse();
+        assertThat(sanitized.missingPoints()).containsExactly("结果");
+
+        stubTutorLlmGateway.setNextReviewGrade(
+                new TutorLlmGateway.ReviewGradeResult(false, List.of(" 主动关闭 "), List.of(" ", "迟到报文"), " 方向对，但结果没说完 "));
+        TutorLlmGateway.ReviewGradeResult injected = tutorLlmGateway.gradeReviewAnswer(sampleReviewGradeRequest("随便"));
+        assertThat(injected.passed()).isFalse();
+        assertThat(injected.matchedPoints()).containsExactly("主动关闭");
+        assertThat(injected.missingPoints()).containsExactly("迟到报文");
+        assertThat(injected.feedback()).isEqualTo("方向对，但结果没说完");
+
+        stubTutorLlmGateway.setThrowParseError(true);
+        assertThatThrownBy(() -> tutorLlmGateway.gradeReviewAnswer(sampleReviewGradeRequest("主动关闭")))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_GATEWAY))
+                .hasMessageContaining("重试");
+    }
+
+    @Test
+    void stubReviewWalkthroughIsThreeSentencesAndFallsBackWhenModelOutputIsUnusable() {
+        TutorLlmGateway.ReviewWalkthroughRequest request = sampleWalkthroughRequest();
+
+        String first = tutorLlmGateway.generateReviewWalkthrough(request);
+        String second = tutorLlmGateway.generateReviewWalkthrough(request);
+        assertThat(first).isEqualTo(second);
+        assertThat(first).contains("TCP TIME_WAIT");
+        assertThat(first).contains("主动关闭");
+        assertThat(first).contains("复述");
+        assertThat(countSentences(first)).isLessThanOrEqualTo(3);
+        assertThat(first).doesNotContain("status");
+        assertThat(first).doesNotContain("box");
+
+        stubTutorLlmGateway.setNextReviewWalkthrough("第一句。第二句。第三句。第四句不应该出现。");
+        String capped = tutorLlmGateway.generateReviewWalkthrough(request);
+        assertThat(capped).isEqualTo("第一句。第二句。第三句。");
+        assertThat(countSentences(capped)).isEqualTo(3);
+
+        stubTutorLlmGateway.setNextReviewWalkthrough("   ");
+        String fallback = tutorLlmGateway.generateReviewWalkthrough(request);
+        assertThat(fallback).isEqualTo(first);
+
+        assertThatThrownBy(() -> StructuredOutputValidator.validateReviewWalkthrough("  "))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("重试");
+
+        stubTutorLlmGateway.reset();
+        stubTutorLlmGateway.setThrowParseError(true);
+        assertThat(tutorLlmGateway.generateReviewWalkthrough(request)).isEqualTo(first);
+    }
+
+    private int countSentences(String text) {
+        return text.split("[。！？]").length;
+    }
+
+    private TutorLlmGateway.ReviewGradeRequest sampleReviewGradeRequest(String answer) {
+        return new TutorLlmGateway.ReviewGradeRequest(
+                1L,
+                "TCP TIME_WAIT",
+                1,
+                "连接关闭后为什么端口不能马上复用？",
+                "主动关闭方要等待 2MSL，避免迟到报文被当成新连接。",
+                List.of("主动关闭", "等待 2MSL", "迟到报文"),
+                answer
+        );
+    }
+
+    private TutorLlmGateway.ReviewWalkthroughRequest sampleWalkthroughRequest() {
+        return new TutorLlmGateway.ReviewWalkthroughRequest(
+                1L,
+                "TCP TIME_WAIT",
+                "主动关闭方要等待 2MSL。",
+                List.of("主动关闭", "等待 2MSL", "迟到报文不会被当成新连接"),
+                "以为关闭后端口可以立刻复用",
+                "必须等 2MSL，旧报文才会失效"
+        );
     }
 
     private void assertCardDraftRejected(TutorLlmGateway.CardDraftResult raw) {

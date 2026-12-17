@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Collection, Plus, Refresh, Search } from '@element-plus/icons-vue'
 import { getCardDetailApi, listCardCandidatesApi, listCardsApi } from '@/api/card'
@@ -12,6 +12,7 @@ import type { PointStatus } from '@/types/session'
 type TagType = 'success' | 'warning' | 'danger' | 'info' | 'primary'
 
 const route = useRoute()
+const router = useRouter()
 
 const DOMAIN_LABELS: Record<string, string> = {
   code: '编程与代码',
@@ -406,14 +407,29 @@ onMounted(async () => {
                 </el-tag>
               </div>
             </div>
-            <el-button
-              size="small"
-              plain
-              data-testid="update-selected-card-btn"
-              @click="openPreviewDrawer([selectedCard.primaryPointId])"
-            >
-              更新这张卡片
-            </el-button>
+            <div class="flex shrink-0 flex-wrap gap-2">
+              <el-button
+                size="small"
+                type="primary"
+                plain
+                data-testid="review-this-card-btn"
+                :disabled="
+                  selectedCard.primaryPointStatus !== 'learned' &&
+                  selectedCard.primaryPointStatus !== 'mastered'
+                "
+                @click="router.push({ path: '/review', query: { cardId: String(selectedCard.id) } })"
+              >
+                立即复习此卡
+              </el-button>
+              <el-button
+                size="small"
+                plain
+                data-testid="update-selected-card-btn"
+                @click="openPreviewDrawer([selectedCard.primaryPointId])"
+              >
+                更新这张卡片
+              </el-button>
+            </div>
           </div>
 
           <div class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-2.5">

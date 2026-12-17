@@ -78,6 +78,45 @@ public interface TutorLlmGateway {
     record ChatTurn(String role, String content) {
     }
 
+    ReviewGradeResult gradeReviewAnswer(ReviewGradeRequest request);
+
+    String generateReviewWalkthrough(ReviewWalkthroughRequest request);
+
+    /**
+     * Structured review grading only. Status, box, and next review date are intentionally absent.
+     */
+    record ReviewGradeRequest(
+            Long userId,
+            String pointName,
+            int stage,
+            String front,
+            String standard,
+            List<String> causalChain,
+            String userAnswer
+    ) {
+    }
+
+    record ReviewGradeResult(
+            boolean passed,
+            List<String> matchedPoints,
+            List<String> missingPoints,
+            String feedback
+    ) {
+    }
+
+    record ReviewWalkthroughRequest(
+            Long userId,
+            String pointName,
+            String standard,
+            List<String> causalChain,
+            String misconception,
+            String reality
+    ) {
+    }
+
+    record ReviewWalkthroughDraft(String walkthrough) {
+    }
+
     record ExplainStreamRequest(
             Long userId,
             String question,

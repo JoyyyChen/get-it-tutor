@@ -266,4 +266,91 @@ public class SpringAiTutorLlmGateway implements TutorLlmGateway {
             throw new BusinessException(HttpStatus.BAD_GATEWAY, "模型制卡草稿生成失败，请稍后重试");
         }
     }
+
+    @Override
+    public ReviewGradeResult gradeReviewAnswer(ReviewGradeRequest request) {
+        String userPrompt = """
+                你只负责对照因果要点，给一次间隔复习作答做结构化判分。
+                严禁输出或修改 status、box、nextReviewDate、掌握状态或复习盒子；这些只由系统状态机写入。
+                拿不准时判为未通过，不要替学习者补全没说出来的因果。
+
+                - 知识点：%s
+                - 当前阶段：%d（1=不看提示作答，2=看过关键图和误区后作答，3=看过完整背面后复述）
+                - 正面场景题：%s
+                - 标准说法：%s
+                - 因果链：%s
+                - 学习者作答：%s
+
+                只输出下面这些字段的 JSON：
+                1. passed：覆盖核心因果且没有原理性错误时为 true，否则为 false；
+                2. matchedPoints：答对的要点；
+                3. missingPoints：遗漏或答偏的要点，passed=true 时必须为空；
+                4. feedback：温和具体的反馈。
+                不要返回 status、box、nextReviewDate 或任何状态字段。
+                """.formatted(
+                Objects.toString(request.pointName(), ""),
+                request.stage(),
+                Objects.toString(request.front(), ""),
+                Objects.toString(request.standard(), ""),
+                request.causalChain() == null ? List.of() : request.causalChain(),
+                Objects.toString(request.userAnswer(), "")
+        );
+        try {
+            ReviewGradeResult raw = chatClient.prompt()
+                    .user(userPrompt)
+                    .advisors(a -> a
+                            .param(TutorContextAdvisor.CTX_USER_ID, request.userId())
+                            .param(TutorContextAdvisor.CTX_QUERY, Objects.toString(request.pointName(), "")))
+                    .call()
+                    .entity(ReviewGradeResult.class);
+            return StructuredOutputValidator.validateReviewGrade(raw);
+        } catch (BusinessException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            log.error("Failed to grade review answer via DeepSeek: {}", ex.getMessage(), ex);
+            throw new BusinessException(HttpStatus.BAD_GATEWAY, "模型复习判分失败，请稍后重试");
+        }
+    }
+
+    @Override
+    public String generateReviewWalkthrough(ReviewWalkthroughRequest request) {
+        String userPrompt = """
+                请用不超过 3 句中文，顺着因果链把这个知识点带一遍，最后请学习者用自己的话复述。
+                你只负责生成重讲引导，严禁修改 status、box、nextReviewDate、掌握状态或复习盒子。
+
+                - 知识点：%s
+                - 标准说法：%s
+                - 因果链：%s
+                - 原误区：%s
+                - 真实情况：%s
+
+                只输出 JSON：{"walkthrough":"不超过 3 句的中文引导"}。
+                """.formatted(
+                Objects.toString(request.pointName(), ""),
+                Objects.toString(request.standard(), ""),
+                request.causalChain() == null ? List.of() : request.causalChain(),
+                Objects.toString(request.misconception(), ""),
+                Objects.toString(request.reality(), "")
+        );
+        try {
+            ReviewWalkthroughDraft raw = chatClient.prompt()
+                    .user(userPrompt)
+                    .advisors(a -> a
+                            .param(TutorContextAdvisor.CTX_USER_ID, request.userId())
+                            .param(TutorContextAdvisor.CTX_QUERY, Objects.toString(request.pointName(), "")))
+                    .call()
+                    .entity(ReviewWalkthroughDraft.class);
+            String text = raw == null ? "" : raw.walkthrough();
+            return StructuredOutputValidator.validateReviewWalkthrough(text);
+        } catch (BusinessException ex) {
+            if (ex.getStatus() != HttpStatus.BAD_GATEWAY) {
+                throw ex;
+            }
+            log.warn("Review walkthrough output was unusable, using deterministic fallback: {}", ex.getMessage());
+            return StructuredOutputValidator.fallbackReviewWalkthrough(request);
+        } catch (Exception ex) {
+            log.warn("Failed to generate review walkthrough via DeepSeek, using deterministic fallback: {}", ex.getMessage());
+            return StructuredOutputValidator.fallbackReviewWalkthrough(request);
+        }
+    }
 }

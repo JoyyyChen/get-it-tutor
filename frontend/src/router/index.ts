@@ -5,6 +5,7 @@ import LoginView from '@/views/LoginView.vue'
 import OnboardingView from '@/views/OnboardingView.vue'
 import WorkspaceView from '@/views/WorkspaceView.vue'
 import CardsView from '@/views/CardsView.vue'
+import ReviewView from '@/views/ReviewView.vue'
 import PlaceholderModuleView from '@/views/PlaceholderModuleView.vue'
 
 const router = createRouter({
@@ -43,11 +44,10 @@ const router = createRouter({
         {
           path: 'review',
           name: 'review',
-          component: PlaceholderModuleView,
+          component: ReviewView,
           meta: {
             requiresAuth: true,
-            title: '间隔复习',
-            description: '莱特纳 6 盒间隔复习看板与三阶渐进唤醒（将在第 5 次变更接入）。'
+            title: '间隔复习'
           }
         },
         {

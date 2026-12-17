@@ -14,6 +14,7 @@ const emit = defineEmits<{
   (e: 'go-onboarding'): void
   (e: 'new-session'): void
   (e: 'generate-card'): void
+  (e: 'go-review'): void
 }>()
 
 const answer = ref('')
@@ -167,6 +168,9 @@ function handleSubmit() {
         </el-button>
         <el-button type="primary" plain @click="emit('new-session')">
           发起下一个 CS 问题
+        </el-button>
+        <el-button plain data-testid="go-review-btn" @click="emit('go-review')">
+          前往间隔复习
         </el-button>
       </div>
     </div>

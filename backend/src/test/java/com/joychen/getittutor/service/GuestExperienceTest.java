@@ -277,6 +277,91 @@ class GuestExperienceTest {
     }
 
     @Test
+    void concurrentGuestReviewsStayIsolatedAndExpiredCleanupDeletesReviewItemsAndLogs() throws Exception {
+        JsonNode g1 = createGuestViaApi("10.0.3.1");
+        long g1Id = g1.path("user").path("id").asLong();
+        String g1Token = g1.path("token").asText();
+        JsonNode g2 = createGuestViaApi("10.0.3.2");
+        long g2Id = g2.path("user").path("id").asLong();
+        String g2Token = g2.path("token").asText();
+
+        MvcResult u1Res = mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "username", "review_formal_user",
+                                "password", "Password123"
+                        ))))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode u1 = objectMapper.readTree(u1Res.getResponse().getContentAsString()).path("data");
+        long u1Id = u1.path("user").path("id").asLong();
+        String u1Token = u1.path("token").asText();
+        TutorKnowledgePoint u1Point = insertLearnedPoint(u1Id, "正式用户的间隔复习点");
+        TutorReviewCard u1Card = insertCard(u1Id, u1Point.getId(), "formal-review", "正式用户的复习卡");
+
+        long g1CardId = firstReviewCardId(g1Token);
+        long g2CardId = firstReviewCardId(g2Token);
+        assertThat(g1CardId).isNotEqualTo(g2CardId);
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        long g1ItemId;
+        long g2ItemId;
+        try {
+            Future<Long> g1Review = executor.submit(() -> reviewCard(g1Token, g1CardId));
+            Future<Long> g2Review = executor.submit(() -> reviewCard(g2Token, g2CardId));
+            g1ItemId = g1Review.get();
+            g2ItemId = g2Review.get();
+        } finally {
+            executor.shutdownNow();
+        }
+        long u1ItemId = reviewCard(u1Token, u1Card.getId());
+
+        assertThat(itemOwner(g1ItemId)).isEqualTo(g1Id);
+        assertThat(itemOwner(g2ItemId)).isEqualTo(g2Id);
+        assertThat(itemOwner(u1ItemId)).isEqualTo(u1Id);
+        assertThat(countRows("tutor_review_items", "user_id", g1Id)).isEqualTo(1);
+        assertThat(countRows("tutor_review_logs", "user_id", g1Id)).isEqualTo(1);
+        assertThat(countRows("tutor_review_items", "user_id", g2Id)).isEqualTo(1);
+        assertThat(countRows("tutor_review_logs", "user_id", g2Id)).isEqualTo(1);
+
+        MvcResult leaked = mockMvc.perform(get("/api/reviews/items/" + g1ItemId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + g2Token))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("复习项不存在"))
+                .andReturn();
+        assertThat(leaked.getResponse().getContentAsString()).doesNotContain("主动断开");
+        mockMvc.perform(post("/api/reviews/items/" + g1ItemId + "/submit")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + g2Token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"answer\":\"偷看游客 A 的作答\"}"))
+                .andExpect(status().isNotFound());
+        assertThat(countRows("tutor_review_logs", "user_id", g1Id)).isEqualTo(1);
+
+        TutorUser expired = tutorUserMapper.selectById(g1Id);
+        expired.setExpiresAt(OffsetDateTime.now().minusHours(1));
+        tutorUserMapper.updateById(expired);
+        assertThat(guestCleanupService.cleanupExpiredGuests()).isEqualTo(1);
+
+        assertThat(countRows("tutor_users", "id", g1Id)).isZero();
+        assertThat(countRows("tutor_review_items", "user_id", g1Id)).isZero();
+        assertThat(countRows("tutor_review_logs", "user_id", g1Id)).isZero();
+        assertThat(countRows("tutor_review_items", "user_id", g2Id)).isEqualTo(1);
+        assertThat(countRows("tutor_review_logs", "user_id", g2Id)).isEqualTo(1);
+        assertThat(countRows("tutor_review_items", "user_id", u1Id)).isEqualTo(1);
+        assertThat(countRows("tutor_review_logs", "user_id", u1Id)).isEqualTo(1);
+        mockMvc.perform(get("/api/reviews/items/" + g2ItemId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + g2Token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("completed"))
+                .andExpect(jsonPath("$.data.pointName").isNotEmpty());
+        mockMvc.perform(get("/api/reviews/logs")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + u1Token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.logs.length()").value(1))
+                .andExpect(jsonPath("$.data.logs[0].pointName").value("正式用户的间隔复习点"));
+    }
+
+    @Test
     void guestCardIsolationAndCleanupDeletesAllGuestCardsWhileKeepingOtherGuestAndFormalCards() throws Exception {
         JsonNode g1 = createGuestViaApi("10.0.2.1");
         long g1Id = g1.path("user").path("id").asLong();
@@ -503,6 +588,45 @@ class GuestExperienceTest {
                 throw new AssertionError("Seed card back_json is not valid JSON", ex);
             }
         }
+    }
+
+    private long firstReviewCardId(String token) throws Exception {
+        MvcResult result = mockMvc.perform(get("/api/reviews/board")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode data = objectMapper.readTree(result.getResponse().getContentAsString()).path("data");
+        JsonNode urgent = data.path("urgent");
+        JsonNode source = urgent.size() > 0 ? urgent : data.path("due");
+        return source.get(0).path("cardId").asLong();
+    }
+
+    private long reviewCard(String token, long cardId) throws Exception {
+        MvcResult start = mockMvc.perform(post("/api/reviews/start")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("cardIds", List.of(cardId)))))
+                .andExpect(status().isOk())
+                .andReturn();
+        long itemId = objectMapper.readTree(start.getResponse().getContentAsString())
+                .path("data").path("items").get(0).path("id").asLong();
+        mockMvc.perform(post("/api/reviews/items/" + itemId + "/submit")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "answer", "我把触发条件、状态变化和最后的结果按因果顺序讲清楚了。"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.completed").value(true))
+                .andExpect(jsonPath("$.data.result").value("solid"));
+        return itemId;
+    }
+
+    private long itemOwner(long itemId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT user_id FROM tutor_review_items WHERE id = ?",
+                Long.class,
+                itemId
+        );
     }
 
     private int countRows(String table, String column, long id) {
