@@ -1,3 +1,5 @@
+import type { PointStatus } from '@/types/session'
+
 export type DomainKey = 'code' | 'dsa' | 'systems' | 'network' | 'database' | 'tooling'
 
 export type TierLevel = 'L0' | 'L1' | 'L2' | 'L3'
@@ -66,4 +68,29 @@ export interface UpdateTierPayload {
 export interface UpdateRulesPayload {
   bannedWords: BannedWordRule[]
   boundaries: string[]
+}
+
+export interface ProfileRadarAxis {
+  key: DomainKey
+  name: string
+}
+
+export interface ProfileRadarSeries {
+  status: PointStatus
+  name: string
+  values: number[]
+}
+
+export interface ProfileRadar {
+  axes: ProfileRadarAxis[]
+  series: ProfileRadarSeries[]
+  scaleMax: number
+}
+
+export interface ProfileDashboard {
+  initialized: boolean
+  radar: ProfileRadar
+  statusCounts: Record<PointStatus, number>
+  cardCount: number
+  dueTodayCount: number
 }

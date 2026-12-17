@@ -2,6 +2,7 @@ package com.joychen.getittutor.controller;
 
 import com.joychen.getittutor.common.ApiResponse;
 import com.joychen.getittutor.dto.ProfileBaselineResponse;
+import com.joychen.getittutor.dto.ProfileDashboardResponse;
 import com.joychen.getittutor.dto.ProfileMetadataResponse;
 import com.joychen.getittutor.dto.SaveBaselineRequest;
 import com.joychen.getittutor.dto.UpdateRulesRequest;
@@ -9,6 +10,7 @@ import com.joychen.getittutor.dto.UpdateTierRequest;
 import com.joychen.getittutor.dto.VocabPreviewRequest;
 import com.joychen.getittutor.dto.VocabPreviewResponse;
 import com.joychen.getittutor.security.UserContext;
+import com.joychen.getittutor.service.ProfileDashboardService;
 import com.joychen.getittutor.service.ProfileService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class ProfileController {
 
     private final ProfileService profileService;
+    private final ProfileDashboardService profileDashboardService;
 
     @GetMapping("/metadata")
     public ApiResponse<ProfileMetadataResponse> getMetadata() {
@@ -40,6 +43,11 @@ public class ProfileController {
     @GetMapping("/baseline")
     public ApiResponse<ProfileBaselineResponse> getBaseline() {
         return ApiResponse.ok(profileService.getBaseline(UserContext.getUserId()));
+    }
+
+    @GetMapping("/dashboard")
+    public ApiResponse<ProfileDashboardResponse> getDashboard() {
+        return ApiResponse.ok(profileDashboardService.getDashboard(UserContext.getUserId()));
     }
 
     @PutMapping("/baseline")

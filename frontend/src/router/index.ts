@@ -6,7 +6,7 @@ import OnboardingView from '@/views/OnboardingView.vue'
 import WorkspaceView from '@/views/WorkspaceView.vue'
 import CardsView from '@/views/CardsView.vue'
 import ReviewView from '@/views/ReviewView.vue'
-import PlaceholderModuleView from '@/views/PlaceholderModuleView.vue'
+import ProfileView from '@/views/ProfileView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -62,11 +62,10 @@ const router = createRouter({
         {
           path: 'profile',
           name: 'profile',
-          component: PlaceholderModuleView,
+          component: ProfileView,
           meta: {
             requiresAuth: true,
-            title: '个人档案',
-            description: '知识掌握状态全景、6 领域雷达图与学习统计（将在第 6 次变更接入）。'
+            title: '个人档案'
           }
         }
       ]

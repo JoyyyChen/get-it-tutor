@@ -2,6 +2,7 @@ import http from './http'
 import type { ApiResponse } from '@/types/auth'
 import type {
   ProfileBaseline,
+  ProfileDashboard,
   ProfileMetadata,
   SaveBaselinePayload,
   UpdateRulesPayload,
@@ -17,6 +18,11 @@ export async function fetchProfileMetadataApi(): Promise<ProfileMetadata> {
 
 export async function previewVocabApi(payload: VocabPreviewPayload): Promise<VocabPreviewResult> {
   const { data } = await http.post<ApiResponse<VocabPreviewResult>>('/profile/vocab-preview', payload)
+  return data.data
+}
+
+export async function getDashboard(): Promise<ProfileDashboard> {
+  const { data } = await http.get<ApiResponse<ProfileDashboard>>('/profile/dashboard')
   return data.data
 }
 
