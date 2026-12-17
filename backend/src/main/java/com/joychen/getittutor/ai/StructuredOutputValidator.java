@@ -1,6 +1,7 @@
 package com.joychen.getittutor.ai;
 
 import com.joychen.getittutor.common.BusinessException;
+import com.joychen.getittutor.model.CardBackContent;
 import com.joychen.getittutor.service.DefaultVocabCatalog;
 import org.springframework.http.HttpStatus;
 
@@ -93,6 +94,30 @@ public final class StructuredOutputValidator {
         );
     }
 
+    public static TutorLlmGateway.CardDraftResult validateCardDraft(TutorLlmGateway.CardDraftResult raw) {
+        if (raw == null || isBlank(raw.title()) || isBlank(raw.front())
+                || raw.back() == null || isBlank(raw.back().getStandard())) {
+            throw new BusinessException(HttpStatus.BAD_GATEWAY, "模型制卡结果缺少必要字段，请重试");
+        }
+        List<String> causalChain = cleanList(raw.back().getCausalChain());
+        if (causalChain.isEmpty()) {
+            throw new BusinessException(HttpStatus.BAD_GATEWAY, "模型制卡结果缺少有效的因果链步骤，请重试");
+        }
+        CardBackContent normalizedBack = new CardBackContent(
+                raw.back().getStandard().trim(),
+                causalChain,
+                cleanText(raw.back().getDiagram()),
+                cleanText(raw.back().getMisconception()),
+                cleanText(raw.back().getReality()),
+                cleanList(raw.back().getSignals())
+        );
+        return new TutorLlmGateway.CardDraftResult(
+                raw.title().trim(),
+                raw.front().trim(),
+                normalizedBack
+        );
+    }
+
     private static List<String> cleanList(List<String> items) {
         if (items == null || items.isEmpty()) {
             return List.of();
@@ -108,5 +133,9 @@ public final class StructuredOutputValidator {
 
     private static boolean isBlank(String s) {
         return s == null || s.isBlank();
+    }
+
+    private static String cleanText(String value) {
+        return value == null ? "" : value.strip();
     }
 }

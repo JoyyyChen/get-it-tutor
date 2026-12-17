@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import { Collection } from '@element-plus/icons-vue'
 import type { QuizSubmitRequest, QuizSubmitResponse, SessionDetail } from '@/types/session'
 
 defineProps<{
@@ -12,6 +13,7 @@ const emit = defineEmits<{
   (e: 'submit', payload: QuizSubmitRequest): void
   (e: 'go-onboarding'): void
   (e: 'new-session'): void
+  (e: 'generate-card'): void
 }>()
 
 const answer = ref('')
@@ -150,7 +152,19 @@ function handleSubmit() {
         </el-button>
       </div>
 
-      <div v-if="session.status === 'completed'" class="pt-1">
+      <div v-if="session.status === 'completed'" class="flex flex-wrap items-center gap-2 pt-1">
+        <el-button
+          v-if="
+            session.point &&
+            (session.point.status === 'learned' || session.point.status === 'mastered')
+          "
+          type="success"
+          data-testid="generate-card-btn"
+          @click="emit('generate-card')"
+        >
+          <el-icon class="mr-1"><Collection /></el-icon>
+          生成知识卡片
+        </el-button>
         <el-button type="primary" plain @click="emit('new-session')">
           发起下一个 CS 问题
         </el-button>

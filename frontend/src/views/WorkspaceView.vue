@@ -297,6 +297,19 @@ async function handleSubmitQuiz(payload: QuizSubmitRequest) {
   }
 }
 
+async function handleGenerateCard() {
+  const session = currentSession.value
+  const pointId = session?.point?.id
+  if (!session || pointId == null) return
+  await router.push({
+    path: '/cards',
+    query: {
+      pointId: String(pointId),
+      sessionId: String(session.id)
+    }
+  })
+}
+
 async function handleConfirmPark() {
   if (!currentSession.value) return
   actionLoading.value = true
@@ -610,6 +623,7 @@ onMounted(async () => {
             @submit="handleSubmitQuiz"
             @go-onboarding="router.push('/onboarding')"
             @new-session="startNewQuestionMode"
+            @generate-card="handleGenerateCard"
           />
 
           <!-- Parked / Blocked Banner -->

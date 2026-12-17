@@ -67,6 +67,9 @@ CREATE TABLE IF NOT EXISTS tutor_review_cards (
 CREATE INDEX IF NOT EXISTS idx_tutor_cards_user
     ON tutor_review_cards (user_id);
 
+CREATE UNIQUE INDEX IF NOT EXISTS uk_tutor_cards_user_primary_point
+    ON tutor_review_cards (user_id, primary_point_id);
+
 CREATE TABLE IF NOT EXISTS tutor_study_sessions (
     id BIGSERIAL PRIMARY KEY,
     user_id BIGINT NOT NULL REFERENCES tutor_users(id) ON DELETE CASCADE,

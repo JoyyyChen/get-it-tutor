@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.joychen.getittutor.entity.TutorKnowledgePoint;
 import com.joychen.getittutor.entity.TutorProfile;
 import com.joychen.getittutor.entity.TutorReviewCard;
+import com.joychen.getittutor.model.CardBackContent;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -155,16 +156,19 @@ public class GuestSeedDataFactory {
         TutorKnowledgePoint bplusPoint = findByName(insertedPoints, "B+ 树索引与回表查询");
 
         if (cowPoint != null) {
-            Map<String, Object> back = new LinkedHashMap<>();
-            back.put("causalChain", List.of(
+            CardBackContent back = new CardBackContent(
+                    "fork() 通过复制页表让父子进程共享只读物理页；任一进程写入共享页时触发写保护缺页异常，内核只为被写入的 4KB 页分配新物理页、拷贝内容并更新写入方页表为可写。",
+                    List.of(
                     "fork() 创建子进程时仅复制页表，不复制物理内存页",
                     "内核将父子共享的物理页标记为只读 (Read-Only)",
                     "当任一方尝试写入该页时，CPU 触发写保护缺页异常",
                     "内核分配新物理页、拷贝 4KB 内容并更新写入方页表为可写"
-            ));
-            back.put("diagram", "graph LR\n  A[fork() 复制页表] --> B[父子共享只读物理页]\n  B --> C[发生写操作]\n  C --> D[触发缺页异常]\n  D --> E[复制该 4KB 页并改为可写]");
-            back.put("misconception", "误区：fork() 会立即翻倍占用物理内存。正解：只有在写入频繁修改大量不同内存页时，物理内存才会逐步逼近 2 倍。");
-            back.put("signals", List.of("Redis BGSAVE 期间内存上涨", "Linux 进程创建开销分析"));
+                    ),
+                    "graph LR\n  A[\"fork() 复制页表\"] --> B[\"父子共享只读物理页\"]\n  B --> C[\"发生写操作\"]\n  C --> D[\"触发缺页异常\"]\n  D --> E[\"复制该 4KB 页并改为可写\"]",
+                    "以为 fork() 会立刻把父进程的物理内存整份拷贝给子进程。",
+                    "它先共享只读物理页，等实际写入才按页复制，因此未写入前不会让物理内存瞬间翻倍。",
+                    List.of("Redis BGSAVE 期间内存上涨", "Linux 进程创建开销分析")
+            );
 
             cards.add(TutorReviewCard.builder()
                     .userId(userId)
@@ -173,22 +177,25 @@ public class GuestSeedDataFactory {
                     .slug("copy-on-write")
                     .title("写时复制：为什么 Redis BGSAVE 不会瞬间内存翻倍？")
                     .front("线上一个占 8GB 内存的 Redis 在 12GB 内存机器上执行 BGSAVE，为什么不会立刻 OOM，却在写入高峰期可能 OOM？")
-                    .backJson(toJson(back))
+                    .backJson(back.toJson(objectMapper))
                     .createdAt(now)
                     .updatedAt(now)
                     .build());
         }
 
         if (tcpPoint != null) {
-            Map<String, Object> back = new LinkedHashMap<>();
-            back.put("causalChain", List.of(
+            CardBackContent back = new CardBackContent(
+                    "主动关闭方在收到 FIN 并发送最后一个 ACK 后进入 TIME_WAIT，等待 2MSL：既保留对方重传 FIN 时重发 ACK 的能力，也让旧连接的在途报文自然消亡，避免串入复用同一四元组的新连接。",
+                    List.of(
                     "主动关闭方收到对方 FIN 后回复最后一个 ACK，进入 TIME_WAIT",
                     "若该 ACK 丢失，被动关闭方会重传 FIN，TIME_WAIT 状态保证还能重发 ACK",
                     "等待 2MSL 让网络中残留的旧连接报文全部自然消亡，避免串入复用端口的新连接"
-            ));
-            back.put("diagram", "sequenceDiagram\n  Client->>Server: FIN\n  Server-->>Client: ACK\n  Server->>Client: FIN\n  Client-->>Server: ACK (进入 TIME_WAIT 等 2MSL)");
-            back.put("misconception", "误区：TIME_WAIT 是服务端故障。正解：谁主动发起关闭谁就进入 TIME_WAIT，高并发短连接客户端更易出现端口耗尽。");
-            back.put("signals", List.of("大量短连接报 Cannot assign requested address", "开启 HTTP Keep-Alive 复用连接"));
+                    ),
+                    "sequenceDiagram\n  Client->>Server: FIN\n  Server-->>Client: ACK\n  Server->>Client: FIN\n  Client-->>Server: ACK (进入 TIME_WAIT 等 2MSL)",
+                    "把 TIME_WAIT 当成故障，认为是内核忘记释放连接。",
+                    "TIME_WAIT 是主动关闭方正常完成四次挥手的保护状态；谁主动关闭谁进入，高并发短连接时可能耗尽本地端口。",
+                    List.of("大量短连接报 Cannot assign requested address", "开启 HTTP Keep-Alive 复用连接")
+            );
 
             cards.add(TutorReviewCard.builder()
                     .userId(userId)
@@ -197,22 +204,25 @@ public class GuestSeedDataFactory {
                     .slug("tcp-time-wait")
                     .title("TCP TIME_WAIT：为什么主动关闭方必须等待 2MSL？")
                     .front("压测网关转发短连接时，监控发现大量连接停留在 TIME_WAIT 并开始报错无法分配端口。为什么内核不直接把连接释放掉？")
-                    .backJson(toJson(back))
+                    .backJson(back.toJson(objectMapper))
                     .createdAt(now)
                     .updatedAt(now)
                     .build());
         }
 
         if (bplusPoint != null) {
-            Map<String, Object> back = new LinkedHashMap<>();
-            back.put("causalChain", List.of(
+            CardBackContent back = new CardBackContent(
+                    "InnoDB 二级索引叶子节点保存索引列与主键值；查询列都被二级索引覆盖时可直接返回，否则必须用主键回到聚簇索引读完整行，这一步就是回表。",
+                    List.of(
                     "InnoDB 二级索引的叶子节点只存储「索引列 + 主键 ID」",
                     "当查询所需字段全部在二级索引中时，直接返回（覆盖索引）",
                     "若查询包含非索引字段，则需拿主键 ID 回到聚簇索引再次查找完整行记录（回表）"
-            ));
-            back.put("diagram", "graph TD\n  A[查询二级索引 idx_email] --> B[命中叶子节点拿到 id=1024]\n  B --> C{所需列都在索引中?}\n  C -->|是| D[覆盖索引直接返回]\n  C -->|否| E[用 id=1024 查聚簇索引回表]");
-            back.put("misconception", "误区：走了索引就一定快。正解：如果扫描行数多且每行都要随机 IO 回表，性能可能反而不如全表顺序扫描。");
-            back.put("signals", List.of("SELECT * 导致无法使用覆盖索引", "深分页延迟关联优化"));
+                    ),
+                    "graph TD\n  A[查询二级索引 idx_email] --> B[命中叶子节点拿到 id=1024]\n  B --> C{所需列都在索引中?}\n  C -->|是| D[覆盖索引直接返回]\n  C -->|否| E[用 id=1024 查聚簇索引回表]",
+                    "认为只要查询走了索引，就一定比全表扫描快。",
+                    "如果二级索引命中很多行且每行都要随机 IO 回表，代价可能高于顺序全表扫描；用覆盖索引能省去回表。",
+                    List.of("SELECT * 导致无法使用覆盖索引", "深分页延迟关联优化")
+            );
 
             cards.add(TutorReviewCard.builder()
                     .userId(userId)
@@ -221,7 +231,7 @@ public class GuestSeedDataFactory {
                     .slug("bplus-tree-lookup")
                     .title("B+ 树二级索引与回表：覆盖索引为何能提速？")
                     .front("一条按二级索引过滤的 SQL 把 `SELECT *` 改成 `SELECT id, email` 后耗时从 180ms 降到 8ms，底层省掉了哪一步？")
-                    .backJson(toJson(back))
+                    .backJson(back.toJson(objectMapper))
                     .createdAt(now)
                     .updatedAt(now)
                     .build());

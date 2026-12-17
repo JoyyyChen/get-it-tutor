@@ -2,10 +2,15 @@ package com.joychen.getittutor.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.joychen.getittutor.ai.StubTutorLlmGateway;
 import com.joychen.getittutor.entity.TutorKnowledgePoint;
+import com.joychen.getittutor.entity.TutorReviewCard;
 import com.joychen.getittutor.entity.TutorUser;
 import com.joychen.getittutor.mapper.TutorKnowledgePointMapper;
+import com.joychen.getittutor.mapper.TutorReviewCardMapper;
 import com.joychen.getittutor.mapper.TutorUserMapper;
+import com.joychen.getittutor.model.CardBackContent;
 import com.joychen.getittutor.security.JwtUtil;
 import com.joychen.getittutor.vector.InMemoryKnowledgeVectorGateway;
 import com.joychen.getittutor.vector.KnowledgeVectorGateway;
@@ -67,6 +72,12 @@ class GuestExperienceTest {
     private TutorKnowledgePointMapper tutorKnowledgePointMapper;
 
     @Autowired
+    private TutorReviewCardMapper tutorReviewCardMapper;
+
+    @Autowired
+    private StubTutorLlmGateway stubTutorLlmGateway;
+
+    @Autowired
     private KnowledgeVectorGateway knowledgeVectorGateway;
 
     @Autowired
@@ -83,6 +94,7 @@ class GuestExperienceTest {
         jdbcTemplate.execute("DELETE FROM tutor_users");
         guestRateLimiter.reset();
         inMemoryKnowledgeVectorGateway.clearAll();
+        stubTutorLlmGateway.reset();
     }
 
     @Test
@@ -264,6 +276,187 @@ class GuestExperienceTest {
                 .andExpect(jsonPath("$.data.username").value("formal_user"));
     }
 
+    @Test
+    void guestCardIsolationAndCleanupDeletesAllGuestCardsWhileKeepingOtherGuestAndFormalCards() throws Exception {
+        JsonNode g1 = createGuestViaApi("10.0.2.1");
+        long g1Id = g1.path("user").path("id").asLong();
+        String g1Token = g1.path("token").asText();
+        JsonNode g2 = createGuestViaApi("10.0.2.2");
+        long g2Id = g2.path("user").path("id").asLong();
+        String g2Token = g2.path("token").asText();
+
+        // A formal user with one own card must stay completely untouched by guest cleanup.
+        MvcResult u1Res = mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "username", "card_formal_user",
+                                "password", "Password123"
+                        ))))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode u1 = objectMapper.readTree(u1Res.getResponse().getContentAsString()).path("data");
+        long u1Id = u1.path("user").path("id").asLong();
+        String u1Token = u1.path("token").asText();
+        TutorKnowledgePoint u1Point = insertLearnedPoint(u1Id, "正式用户的私有知识点");
+        insertCard(u1Id, u1Point.getId(), "formal-user-card", "正式用户的保留卡片");
+
+        // Guest A has a seed card to update plus a newly learned point with no card yet.
+        Long seedPointId = jdbcTemplate.queryForObject(
+                "SELECT id FROM tutor_knowledge_points WHERE user_id = ? AND name = ?",
+                Long.class, g1Id, "TCP TIME_WAIT 与四次挥手");
+        Long seedCardId = jdbcTemplate.queryForObject(
+                "SELECT id FROM tutor_review_cards WHERE user_id = ? AND primary_point_id = ?",
+                Long.class, g1Id, seedPointId);
+        JsonNode seedPreview = previewCard(g1Token, seedPointId);
+        assertThat(seedPreview.path("action").asText()).isEqualTo("update");
+        assertThat(seedPreview.path("existingCardId").asLong()).isEqualTo(seedCardId);
+
+        JsonNode updatedSeed = confirmPreview(g1Token, seedPreview, "游客 A 更新后的预置卡片");
+        assertThat(updatedSeed.path("id").asLong()).isEqualTo(seedCardId);
+        assertThat(updatedSeed.path("title").asText()).isEqualTo("游客 A 更新后的预置卡片");
+        assertThat(countRows("tutor_review_cards", "user_id", g1Id)).isEqualTo(3);
+
+        TutorKnowledgePoint newPoint = insertLearnedPoint(g1Id, "游客 A 新学会的知识点");
+        JsonNode newPreview = previewCard(g1Token, newPoint.getId());
+        assertThat(newPreview.path("action").asText()).isEqualTo("create");
+        assertThat(newPreview.path("existingCardId").isNull()).isTrue();
+        JsonNode newCard = confirmPreview(g1Token, newPreview, "游客 A 新确认的知识卡");
+        long newCardId = newCard.path("id").asLong();
+        assertThat(newCardId).isPositive().isNotEqualTo(seedCardId);
+        assertThat(countRows("tutor_review_cards", "user_id", g1Id)).isEqualTo(4);
+
+        // Guest B must not read or reuse Guest A's cards, points, or confirmation payload.
+        mockMvc.perform(get("/api/cards/" + newCardId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + g2Token))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/cards/" + seedCardId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + g2Token))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/cards/preview")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + g2Token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("pointIds", List.of(newPoint.getId())))))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/cards/confirm")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + g2Token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(confirmBodyFromPreview(newPreview, "冒用游客 A 的知识卡")))
+                .andExpect(status().isNotFound());
+
+        JsonNode g2CardsBeforeCleanup = getCards(g2Token);
+        assertThat(g2CardsBeforeCleanup).hasSize(3);
+        assertThat(g2CardsBeforeCleanup.toString()).doesNotContain("游客 A 新确认的知识卡");
+        assertThat(getCards(u1Token)).hasSize(1);
+
+        // Expire Guest A and run the scheduled cleanup path.
+        TutorUser g1Entity = tutorUserMapper.selectById(g1Id);
+        g1Entity.setExpiresAt(OffsetDateTime.now().minusMinutes(1));
+        tutorUserMapper.updateById(g1Entity);
+        assertThat(guestCleanupService.cleanupExpiredGuests()).isEqualTo(1);
+
+        assertThat(countRows("tutor_review_cards", "user_id", g1Id)).isZero();
+        assertThat(countRows("tutor_knowledge_points", "user_id", g1Id)).isZero();
+        assertThat(countRows("tutor_users", "id", g1Id)).isZero();
+
+        assertThat(countRows("tutor_review_cards", "user_id", g2Id)).isEqualTo(3);
+        assertThat(countRows("tutor_review_cards", "user_id", u1Id)).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM tutor_review_cards WHERE user_id = ? AND title = ?",
+                Integer.class, u1Id, "正式用户的保留卡片")).isEqualTo(1);
+        assertThat(getCards(g2Token)).hasSize(3);
+        assertThat(getCards(u1Token)).hasSize(1);
+    }
+
+    private JsonNode previewCard(String token, Long pointId) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/cards/preview")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("pointIds", List.of(pointId)))))
+                .andExpect(status().isOk())
+                .andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsString())
+                .path("data").path("cards").get(0);
+    }
+
+    private JsonNode confirmPreview(String token, JsonNode preview, String newTitle) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/cards/confirm")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(confirmBodyFromPreview(preview, newTitle)))
+                .andExpect(status().isOk())
+                .andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsString())
+                .path("data").path("cards").get(0);
+    }
+
+    private String confirmBodyFromPreview(JsonNode preview, String title) throws Exception {
+        ObjectNode item = objectMapper.createObjectNode();
+        item.put("primaryPointId", preview.path("primaryPointId").asLong());
+        item.set("relatedPointIds", preview.path("relatedPointIds"));
+        item.put("slug", preview.path("slug").asText());
+        item.put("title", title);
+        item.put("front", preview.path("front").asText());
+        item.set("back", preview.path("back"));
+        ObjectNode body = objectMapper.createObjectNode();
+        body.set("cards", objectMapper.createArrayNode().add(item));
+        return objectMapper.writeValueAsString(body);
+    }
+
+    private JsonNode getCards(String token) throws Exception {
+        MvcResult result = mockMvc.perform(get("/api/cards")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsString()).path("data").path("cards");
+    }
+
+    private TutorKnowledgePoint insertLearnedPoint(long userId, String name) {
+        OffsetDateTime now = OffsetDateTime.now();
+        TutorKnowledgePoint point = TutorKnowledgePoint.builder()
+                .userId(userId)
+                .name(name)
+                .domainsJson("[\"tooling\"]")
+                .status("learned")
+                .evidence("能够用自己的话讲清「" + name + "」的完整因果链")
+                .stickingPoint("只背结论，忽略触发条件")
+                .userWords("这是实时保存在知识点记录里的学习者原话")
+                .aiNote("这是实时保存在知识点记录里的 AI 纠正")
+                .keyMaterialJson("[\"关键材料一\", \"关键材料二\"]")
+                .signalsJson("[\"同类题信号一\"]")
+                .box(1)
+                .learnedAt(LocalDate.now())
+                .nextReviewDate(LocalDate.now().plusDays(1))
+                .createdAt(now)
+                .updatedAt(now)
+                .build();
+        tutorKnowledgePointMapper.insert(point);
+        return point;
+    }
+
+    private TutorReviewCard insertCard(long userId, Long pointId, String slug, String title) {
+        OffsetDateTime now = OffsetDateTime.now();
+        TutorReviewCard card = TutorReviewCard.builder()
+                .userId(userId)
+                .primaryPointId(pointId)
+                .relatedPointIdsJson("[]")
+                .slug(slug)
+                .title(title)
+                .front("正式用户的场景题")
+                .backJson(new CardBackContent(
+                        "正式用户的标准说法",
+                        List.of("正式用户的步骤一", "正式用户的步骤二"),
+                        "flowchart LR\n  A --> B",
+                        "正式用户的误区",
+                        "正式用户的现实",
+                        List.of("正式用户的信号")
+                ).toJson(objectMapper))
+                .createdAt(now)
+                .updatedAt(now)
+                .build();
+        tutorReviewCardMapper.insert(card);
+        return card;
+    }
+
     private JsonNode createGuestViaApi(String ip) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/auth/guest")
                         .header("X-Forwarded-For", ip))
@@ -289,6 +482,27 @@ class GuestExperienceTest {
         assertThat(dueCount).isGreaterThanOrEqualTo(2);
 
         assertThat(countRows("tutor_review_cards", "user_id", userId)).isEqualTo(3);
+
+        List<String> backJsons = jdbcTemplate.queryForList(
+                "SELECT back_json FROM tutor_review_cards WHERE user_id = ?", String.class, userId);
+        assertThat(backJsons).hasSize(3);
+        for (String backJson : backJsons) {
+            try {
+                JsonNode back = objectMapper.readTree(backJson);
+                assertThat(back.path("standard").asText()).isNotBlank();
+                assertThat(back.path("causalChain").isArray()).isTrue();
+                assertThat(back.path("causalChain").size()).isGreaterThan(0);
+                assertThat(back.path("diagram").asText()).isNotBlank();
+                assertThat(back.path("misconception").asText()).isNotBlank();
+                assertThat(back.path("reality").asText()).isNotBlank();
+                assertThat(back.path("signals").isArray()).isTrue();
+                assertThat(back.path("signals").size()).isGreaterThan(0);
+                assertThat(back.has("userWords")).isFalse();
+                assertThat(back.has("aiNote")).isFalse();
+            } catch (Exception ex) {
+                throw new AssertionError("Seed card back_json is not valid JSON", ex);
+            }
+        }
     }
 
     private int countRows(String table, String column, long id) {

@@ -4,6 +4,7 @@ import MainLayout from '@/layouts/MainLayout.vue'
 import LoginView from '@/views/LoginView.vue'
 import OnboardingView from '@/views/OnboardingView.vue'
 import WorkspaceView from '@/views/WorkspaceView.vue'
+import CardsView from '@/views/CardsView.vue'
 import PlaceholderModuleView from '@/views/PlaceholderModuleView.vue'
 
 const router = createRouter({
@@ -33,11 +34,10 @@ const router = createRouter({
         {
           path: 'cards',
           name: 'cards',
-          component: PlaceholderModuleView,
+          component: CardsView,
           meta: {
             requiresAuth: true,
-            title: '知识卡片',
-            description: '结构化正反面复习卡片与 Mermaid 因果图展示（将在第 4 次变更接入）。'
+            title: '知识卡片'
           }
         },
         {

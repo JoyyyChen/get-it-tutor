@@ -13,6 +13,8 @@ import reactor.core.publisher.Flux;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Component
@@ -175,6 +177,93 @@ public class SpringAiTutorLlmGateway implements TutorLlmGateway {
         } catch (Exception ex) {
             log.error("Failed to grade quiz answer via DeepSeek: {}", ex.getMessage(), ex);
             throw new BusinessException(HttpStatus.BAD_GATEWAY, "模型判分解析失败，请稍后重试");
+        }
+    }
+
+    @Override
+    public CardDraftResult generateCardDraft(CardDraftRequest request) {
+        List<String> domains = request.domains() == null ? List.of() : request.domains();
+        List<String> relatedHints = new ArrayList<>();
+        if (request.keyMaterial() != null) {
+            relatedHints.addAll(request.keyMaterial());
+        }
+        if (request.signals() != null) {
+            relatedHints.addAll(request.signals());
+        }
+        String conversation = request.recentConversation() == null ? "" :
+                request.recentConversation().stream()
+                        .filter(Objects::nonNull)
+                        .filter(turn -> turn.content() != null && !turn.content().isBlank())
+                        .map(turn -> ("assistant".equals(turn.role()) ? "助教" : "学习者") + "：" + turn.content())
+                        .collect(Collectors.joining("\n"));
+
+        String userPrompt = """
+                请基于下面这个已经学会的知识点，生成 1 张可编辑的知识卡片草稿，输出结构化 JSON。
+
+                - 知识点：%s
+                - 领域：%s
+                - 学习证据：%s
+                - 曾经卡点：%s
+                - 学习者原话（仅作理解参考，不要作为返回字段）：%s
+                - AI 纠正（仅作理解参考，不要作为返回字段）：%s
+                - 关键材料：%s
+                - 同类题信号：%s
+                - 来源会话问题：%s
+                - 来源会话最近消息：
+                %s
+
+                返回结构必须为：
+                {
+                  "title": "非空的卡片标题",
+                  "front": "非空的迁移场景题题干，不直接泄底",
+                  "back": {
+                    "standard": "非空、精炼准确的标准说法",
+                    "causalChain": ["至少 1 条非空因果步骤"],
+                    "diagram": "优先使用合法的 Mermaid 图源码",
+                    "misconception": "常见误区，可为空字符串",
+                    "reality": "对应的真实情况，可为空字符串",
+                    "signals": ["同类题识别信号"]
+                  }
+                }
+
+                要求：
+                1. title、front、back.standard 必须非空，back.causalChain 至少包含 1 条非空步骤；
+                2. 关键图优先使用简洁、合法的 Mermaid 语法（如 graph LR、flowchart TD、sequenceDiagram），
+                   节点文字避免未转义的特殊字符，不要用 Markdown 代码围栏；不合适时可输出纯文本；
+                3. back.diagram、back.misconception、back.reality、back.signals 可为空，但返回结构中必须保留这些字段；
+                4. 你只负责生成卡片内容，禁止返回或要求修改 status、box、nextReviewDate、掌握状态或落库状态；
+                5. 不要在返回结构中添加 userWords 或 aiNote 字段，这两项由系统读取知识点记录实时带出。
+                """.formatted(
+                Objects.toString(request.pointName(), ""),
+                domains,
+                Objects.toString(request.evidence(), ""),
+                Objects.toString(request.stickingPoint(), ""),
+                Objects.toString(request.userWords(), ""),
+                Objects.toString(request.aiNote(), ""),
+                request.keyMaterial() == null ? List.of() : request.keyMaterial(),
+                request.signals() == null ? List.of() : request.signals(),
+                Objects.toString(request.sessionQuestion(), ""),
+                conversation
+        );
+
+        try {
+            CardDraftResult raw = chatClient.prompt()
+                    .user(userPrompt)
+                    .advisors(a -> a
+                            .param(TutorContextAdvisor.CTX_USER_ID, request.userId())
+                            .param(TutorContextAdvisor.CTX_QUERY,
+                                    Objects.toString(request.pointName(), "") + " "
+                                            + Objects.toString(request.stickingPoint(), ""))
+                            .param(TutorContextAdvisor.CTX_TARGET_DOMAINS, domains)
+                            .param(TutorContextAdvisor.CTX_RELATED_HINTS, relatedHints))
+                    .call()
+                    .entity(CardDraftResult.class);
+            return StructuredOutputValidator.validateCardDraft(raw);
+        } catch (BusinessException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            log.error("Failed to generate card draft via DeepSeek: {}", ex.getMessage(), ex);
+            throw new BusinessException(HttpStatus.BAD_GATEWAY, "模型制卡草稿生成失败，请稍后重试");
         }
     }
 }

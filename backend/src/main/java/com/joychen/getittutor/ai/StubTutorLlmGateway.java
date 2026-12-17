@@ -1,12 +1,14 @@
 package com.joychen.getittutor.ai;
 
 import com.joychen.getittutor.common.BusinessException;
+import com.joychen.getittutor.model.CardBackContent;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
 
 import java.util.List;
+import java.util.ArrayList;
 
 @Component
 @ConditionalOnProperty(name = "app.ai.llm-enabled", havingValue = "false", matchIfMissing = true)
@@ -16,6 +18,7 @@ public class StubTutorLlmGateway implements TutorLlmGateway {
     private volatile List<String> nextExplainChunks;
     private volatile QuizQuestionResult nextQuizQuestion;
     private volatile QuizGradeResult nextQuizGrade;
+    private volatile CardDraftResult nextCardDraft;
     private volatile boolean throwParseError = false;
 
     public void setNextDiagnosisMenu(DiagnosisMenuResult nextDiagnosisMenu) {
@@ -34,6 +37,10 @@ public class StubTutorLlmGateway implements TutorLlmGateway {
         this.nextQuizGrade = nextQuizGrade;
     }
 
+    public void setNextCardDraft(CardDraftResult nextCardDraft) {
+        this.nextCardDraft = nextCardDraft;
+    }
+
     public void setThrowParseError(boolean throwParseError) {
         this.throwParseError = throwParseError;
     }
@@ -43,6 +50,7 @@ public class StubTutorLlmGateway implements TutorLlmGateway {
         this.nextExplainChunks = null;
         this.nextQuizQuestion = null;
         this.nextQuizGrade = null;
+        this.nextCardDraft = null;
         this.throwParseError = false;
     }
 
@@ -136,6 +144,91 @@ public class StubTutorLlmGateway implements TutorLlmGateway {
                 List.of(pointName),
                 List.of()
         ));
+    }
+
+    @Override
+    public CardDraftResult generateCardDraft(CardDraftRequest request) {
+        if (throwParseError) {
+            throw new BusinessException(HttpStatus.BAD_GATEWAY, "模型制卡草稿解析失败，请稍后重试");
+        }
+        if (nextCardDraft != null) {
+            return StructuredOutputValidator.validateCardDraft(nextCardDraft);
+        }
+        return StructuredOutputValidator.validateCardDraft(buildDefaultCardDraft(request));
+    }
+
+    private CardDraftResult buildDefaultCardDraft(CardDraftRequest request) {
+        String pointName = firstNonBlank(request.pointName(), "CS 核心机制");
+        List<String> keyMaterial = cleanList(request.keyMaterial());
+        List<String> signals = cleanList(request.signals());
+
+        String standard = firstNonBlank(
+                request.evidence(),
+                "「" + pointName + "」的核心原理需要把触发条件、状态变化与代价边界串成一条完整因果链。"
+        );
+
+        List<String> causalChain = new ArrayList<>();
+        causalChain.add("识别「" + pointName + "」在当前场景中的触发条件与初始状态");
+        if (!keyMaterial.isEmpty()) {
+            causalChain.addAll(keyMaterial);
+        } else {
+            causalChain.add("沿「" + pointName + "」的关键机制推导状态如何变化");
+        }
+        if (causalChain.size() < 3) {
+            causalChain.add("落到可观察的结果、代价与边界条件");
+        }
+
+        String diagram = "flowchart LR\n"
+                + "  A[\"触发条件与初始状态\"] --> B[\"" + safeMermaidLabel(pointName) + " 的关键机制\"]\n"
+                + "  B --> C[\"状态变化与工程结果\"]";
+
+        String misconception = firstNonBlank(
+                request.stickingPoint(),
+                "只记住「" + pointName + "」的结论，忽略触发条件与适用边界"
+        );
+        if (!misconception.startsWith("常见误区")) {
+            misconception = "常见误区：" + misconception;
+        }
+        String reality = "实际要区分触发条件、关键状态变化与代价边界，不能只背结论。";
+        if (signals.isEmpty()) {
+            signals = List.of(
+                    "题干出现与「" + pointName + "」相关的现象",
+                    "要求解释触发条件、状态变化或性能代价"
+            );
+        }
+
+        return new CardDraftResult(
+                pointName + "：把触发条件与关键因果讲清楚",
+                "场景题：线上遇到与「" + pointName + "」相关的异常现象。请用自己的话说明：它为什么会发生？"
+                        + "请按触发条件、关键状态变化和结果代价讲清完整因果链。",
+                new CardBackContent(
+                        standard,
+                        causalChain,
+                        diagram,
+                        misconception,
+                        reality,
+                        signals
+                )
+        );
+    }
+
+    private String firstNonBlank(String value, String fallback) {
+        return value == null || value.isBlank() ? fallback : value.trim();
+    }
+
+    private List<String> cleanList(List<String> values) {
+        if (values == null) {
+            return List.of();
+        }
+        return values.stream()
+                .filter(value -> value != null && !value.isBlank())
+                .map(String::trim)
+                .toList();
+    }
+
+    private String safeMermaidLabel(String value) {
+        String cleaned = value.replaceAll("[\\[\\]\"\\\\\\r\\n]", " ").trim();
+        return cleaned.isBlank() ? "知识点" : cleaned;
     }
 
     private String inferPointName(String question) {
