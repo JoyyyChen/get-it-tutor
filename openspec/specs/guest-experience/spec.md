@@ -12,7 +12,7 @@
 #### Scenario: 前端一键点击进入游客体验
 - **GIVEN** 用户打开 `/login` 登录页且未注册账号
 - **WHEN** 用户点击页面上醒目的「一键游客体验」按钮，前端调用 `POST /api/auth/guest`
-- **THEN** 系统返回 HTTP 200，包含新创建的独立游客用户名（`guest_` 前缀）、`isGuest: true`、`profileInitialized: true`、`expiresAt` 与有效 JWT 令牌，前端保存令牌并直接进入主框架，同时在界面上展示「当前为临时游客账号（24 小时后自动清理）」提示
+- **THEN** 系统返回 HTTP 200，包含新创建的独立游客用户名（`guest_` 前缀）、`isGuest: true`、`profileInitialized: true`、`expiresAt` 与有效 JWT 令牌，前端保存令牌并直接进入主框架；内容区顶部展示可关闭的说明「当前为临时游客账号（24 小时后自动清理），所有预置学习数据仅对当前会话可见。」，展开导航后的账号区展示按整小时计算的剩余时间
 
 #### Scenario: 两人并发点击一键体验获得独立账号
 - **WHEN** 两位访问者几乎同时分别调用 `POST /api/auth/guest`
