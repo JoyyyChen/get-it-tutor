@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import type { CheckpointConfirmRequest, DuplicateCandidate, SessionDetail } from '@/types/session'
+import LearnerMarkdown from '@/components/markdown/LearnerMarkdown.vue'
 
 const DOMAIN_OPTIONS = [
   { key: 'code', label: '编程与代码' },
@@ -84,9 +85,9 @@ function handleForceNew() {
     <div>
       <div class="text-xs font-semibold text-blue-600 mb-1">阶段 2 · 选择卡点</div>
       <h3 class="text-base font-semibold text-slate-900">先看全貌，再选出你最卡的那一环</h3>
-      <p v-if="session.overview" class="mt-2 text-sm text-slate-700 leading-relaxed bg-slate-50 p-3.5 rounded-xl">
-        {{ session.overview }}
-      </p>
+      <div v-if="session.overview" class="mt-2 text-sm text-slate-700 leading-relaxed bg-slate-50 p-3.5 rounded-xl">
+        <LearnerMarkdown :source="session.overview" />
+      </div>
     </div>
 
     <div
@@ -94,7 +95,10 @@ function handleForceNew() {
       class="bg-indigo-50 border border-indigo-100 rounded-xl p-3 text-xs text-indigo-800 space-y-1"
     >
       <div class="font-semibold">已学知识关联提示</div>
-      <div v-for="(hint, idx) in session.relatedHints" :key="idx">• {{ hint }}</div>
+      <div v-for="(hint, idx) in session.relatedHints" :key="idx" class="flex gap-1">
+        <span>•</span>
+        <LearnerMarkdown v-if="hint" class="min-w-0 flex-1" :source="hint" />
+      </div>
     </div>
 
     <div class="space-y-2">
@@ -106,7 +110,9 @@ function handleForceNew() {
           :value="opt"
           class="!mr-0 !h-auto py-2 px-3 rounded-xl border border-slate-200 hover:border-blue-300"
         >
-          <span class="text-sm text-slate-800 whitespace-normal">{{ opt }}</span>
+          <span class="text-sm text-slate-800 whitespace-normal">
+            <LearnerMarkdown inline :source="opt" />
+          </span>
         </el-checkbox>
       </el-checkbox-group>
     </div>

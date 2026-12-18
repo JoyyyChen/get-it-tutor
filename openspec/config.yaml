@@ -7,8 +7,8 @@ context: |
   - 模型与向量：分步讲解用 DeepSeek SSE 流式输出，判分与制卡用结构化输出（Structured Output），Embedding 统一使用 DashScope 在线 API（text-embedding-v3）；PgVector 按 metadata 区分 personal_point（按 userId 隔离）与 public_kb（全局只读）
   - 状态机边界：教学阶段与知识点掌握状态只由 Java 确定性状态机写入；大模型只负责诊断、拆解、出题和判分，不得直接越权修改状态
   - 文档语言：所有 proposal、specs、design、tasks 一律使用中文编写
-  - 第一阶段边界：第一阶段（MVP）按六次变更依次推进（账号与游客体验 → 定级档案 → 辅导会话 → 知识卡片 → 间隔复习 → 个人档案页），不做 PDF 导出、操作撤销（Undo）和对比评测实验。一次只开一个变更，每次归档后再开下一次
-  - 未归档行为：起草或实现第 3 次及以后的变更前，必须先读 openspec/decisions.md。尚未归档的产品行为以该文件为准；与 openspec/specs 冲突时以规格为准，并先问用户
+  - 阶段状态：第一阶段（MVP）的六次变更（账号与游客体验 → 定级档案 → 辅导会话 → 知识卡片 → 间隔复习 → 个人档案页）已于 2026-12-17 全部归档，当前没有活动变更。后续阶段的范围和优先级需先向用户确认；仍一次只开一个变更，每次归档后再开下一个。第一阶段不做 PDF 导出、操作撤销（Undo）和对比评测实验，后续是否做另行确认
+  - 行为依据：已归档行为以 openspec/specs 和当前代码为准。尚未归档的新产品决定写入 openspec/decisions.md，起草或实现相关变更前先读该文件；与 openspec/specs 冲突时以规格为准，并先问用户
   - 密钥安全：仓库内禁止写入任何真实 API Key 或数据库密码，仅提供 .env.example 占位符
 
 rules:
@@ -31,4 +31,4 @@ operations:
   archive:
     guidance:
       - 全部任务勾完后再归档，规格和代码一起提交
-      - 归档后从 openspec/decisions.md 删除已经进入长期规格的对应段落
+      - 归档时，如 openspec/decisions.md 中有本次变更对应、已进入长期规格的段落，一并删除（该文件当前无未归档内容）

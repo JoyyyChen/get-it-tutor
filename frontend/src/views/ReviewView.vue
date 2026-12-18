@@ -5,6 +5,7 @@ import { ElMessage } from 'element-plus'
 import { Refresh, Search } from '@element-plus/icons-vue'
 import { getReviewBoardApi, listReviewLogsApi, startReviewApi } from '@/api/review'
 import ReviewRunnerPanel from '@/components/review/ReviewRunnerPanel.vue'
+import LearnerMarkdown from '@/components/markdown/LearnerMarkdown.vue'
 import type { ReviewBoard, ReviewItem, ReviewLog } from '@/types/review'
 
 const route = useRoute()
@@ -314,7 +315,9 @@ onMounted(async () => {
                 @change="(checked: string | number | boolean) => toggleSelected(card.cardId, checked)"
               />
               <div class="min-w-0 flex-1">
-                <div class="font-medium text-slate-900">{{ card.title }}</div>
+                <div class="font-medium text-slate-900">
+                  <LearnerMarkdown inline :source="card.title" />
+                </div>
                 <div class="mt-1 text-xs text-slate-500">
                   {{ card.pointName }} · {{ statusLabel(card.pointStatus) }} · Box {{ card.box }} · 间隔 {{ card.intervalDays }} 天
                 </div>
@@ -344,7 +347,9 @@ onMounted(async () => {
                 @change="(checked: string | number | boolean) => toggleSelected(card.cardId, checked)"
               />
               <div class="min-w-0 flex-1">
-                <div class="font-medium text-slate-900">{{ card.title }}</div>
+                <div class="font-medium text-slate-900">
+                  <LearnerMarkdown inline :source="card.title" />
+                </div>
                 <div class="mt-1 text-xs text-slate-500">
                   {{ card.pointName }} · {{ statusLabel(card.pointStatus) }} · Box {{ card.box }} · {{ card.nextReviewDate || '到期日未记录' }}
                 </div>

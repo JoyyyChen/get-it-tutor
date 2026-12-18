@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { Collection } from '@element-plus/icons-vue'
 import type { QuizSubmitRequest, QuizSubmitResponse, SessionDetail } from '@/types/session'
+import LearnerMarkdown from '@/components/markdown/LearnerMarkdown.vue'
 
 defineProps<{
   session: SessionDetail
@@ -44,9 +45,9 @@ function handleSubmit() {
 
     <div
       v-if="session.quizPrompt"
-      class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-4 text-sm text-slate-800 whitespace-pre-wrap leading-relaxed"
+      class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-4 text-sm text-slate-800 leading-relaxed"
     >
-      {{ session.quizPrompt }}
+      <LearnerMarkdown :source="session.quizPrompt" />
     </div>
 
     <div v-if="session.status === 'active'" class="space-y-3">
@@ -100,9 +101,11 @@ function handleSubmit() {
         </el-tag>
       </div>
 
-      <div class="text-sm text-slate-700 whitespace-pre-wrap">
-        {{ lastResult?.feedback || session.lastFeedback }}
-      </div>
+      <LearnerMarkdown
+        v-if="lastResult?.feedback || session.lastFeedback"
+        class="text-sm text-slate-700"
+        :source="lastResult?.feedback || session.lastFeedback || ''"
+      />
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
         <div
@@ -115,7 +118,7 @@ function handleSubmit() {
               v-for="(pt, idx) in (lastResult?.matchedPoints || session.lastMatchedPoints)"
               :key="idx"
             >
-              {{ pt }}
+              <LearnerMarkdown v-if="pt" :source="pt" />
             </li>
           </ul>
         </div>
@@ -129,7 +132,7 @@ function handleSubmit() {
               v-for="(pt, idx) in (lastResult?.missingPoints || session.lastMissingPoints)"
               :key="idx"
             >
-              {{ pt }}
+              <LearnerMarkdown v-if="pt" :source="pt" />
             </li>
           </ul>
         </div>
@@ -137,9 +140,10 @@ function handleSubmit() {
 
       <div v-if="session.point?.userWords" class="bg-white rounded-lg p-3 border border-slate-200 text-xs">
         <div class="font-semibold text-slate-500 mb-1">已原样保存你的原话：</div>
-        <div class="text-slate-800 whitespace-pre-wrap">{{ session.point.userWords }}</div>
+        <LearnerMarkdown class="text-slate-800" :source="session.point.userWords" />
         <div v-if="session.point.aiNote" class="mt-2 pt-2 border-t border-slate-100 text-slate-600">
-          <span class="font-semibold text-blue-700">AI 细微纠偏：</span>{{ session.point.aiNote }}
+          <div class="font-semibold text-blue-700">AI 细微纠偏：</div>
+          <LearnerMarkdown :source="session.point.aiNote" />
         </div>
       </div>
 

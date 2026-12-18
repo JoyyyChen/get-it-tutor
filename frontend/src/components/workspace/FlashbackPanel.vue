@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { FlashbackCandidate } from '@/types/session'
+import LearnerMarkdown from '@/components/markdown/LearnerMarkdown.vue'
 
 defineProps<{
   candidate: FlashbackCandidate
@@ -31,30 +32,36 @@ const emit = defineEmits<{
     <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
       <div class="bg-white rounded-xl p-3.5 border border-amber-100">
         <div class="text-xs font-semibold text-slate-500 mb-1">当时的核心卡点</div>
-        <div class="text-slate-800 whitespace-pre-wrap">
-          {{ candidate.stickingPoint || '暂无记录' }}
+        <div class="text-slate-800">
+          <LearnerMarkdown v-if="candidate.stickingPoint" :source="candidate.stickingPoint" />
+          <template v-else>暂无记录</template>
         </div>
       </div>
 
       <div class="bg-white rounded-xl p-3.5 border border-amber-100">
         <div class="text-xs font-semibold text-slate-500 mb-1">关键材料 / 记忆锚点</div>
         <ul v-if="candidate.keyMaterial?.length" class="list-disc pl-4 space-y-1 text-slate-800">
-          <li v-for="(item, idx) in candidate.keyMaterial" :key="idx">{{ item }}</li>
+          <li v-for="(item, idx) in candidate.keyMaterial" :key="idx">
+            <LearnerMarkdown v-if="item" :source="item" />
+            <template v-else>暂无记录</template>
+          </li>
         </ul>
         <div v-else class="text-slate-400">暂无记录</div>
       </div>
 
       <div class="bg-white rounded-xl p-3.5 border border-amber-100">
         <div class="text-xs font-semibold text-slate-500 mb-1">你当时的原话复述</div>
-        <div class="text-slate-800 whitespace-pre-wrap">
-          {{ candidate.userWords || '暂无记录' }}
+        <div class="text-slate-800">
+          <LearnerMarkdown v-if="candidate.userWords" :source="candidate.userWords" />
+          <template v-else>暂无记录</template>
         </div>
       </div>
 
       <div class="bg-white rounded-xl p-3.5 border border-amber-100">
         <div class="text-xs font-semibold text-slate-500 mb-1">AI 补充纠偏</div>
-        <div class="text-slate-800 whitespace-pre-wrap">
-          {{ candidate.aiNote || '暂无记录' }}
+        <div class="text-slate-800">
+          <LearnerMarkdown v-if="candidate.aiNote" :source="candidate.aiNote" />
+          <template v-else>暂无记录</template>
         </div>
       </div>
     </div>

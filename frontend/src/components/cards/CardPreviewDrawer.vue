@@ -4,6 +4,7 @@ import { ElMessage } from 'element-plus'
 import { ArrowLeft, Delete } from '@element-plus/icons-vue'
 import { confirmCardsApi, previewCardsApi } from '@/api/card'
 import MermaidDiagram from '@/components/cards/MermaidDiagram.vue'
+import LearnerMarkdown from '@/components/markdown/LearnerMarkdown.vue'
 import type {
   CardCandidate,
   CardPreview,
@@ -463,7 +464,8 @@ function extractError(err: unknown, fallback: string): string {
                   </el-tag>
                 </div>
                 <div class="mt-1 text-[11px] text-slate-400 line-clamp-1">
-                  {{ card.title || '（标题待填写）' }}
+                  <LearnerMarkdown v-if="card.title" inline :source="card.title" />
+                  <template v-else>（标题待填写）</template>
                 </div>
               </button>
               <el-button
@@ -532,6 +534,13 @@ function extractError(err: unknown, fallback: string): string {
                   placeholder="描述一个需要迁移应用该知识点的具体场景"
                   data-testid="preview-front-input"
                 />
+                <div
+                  v-if="activeCard.front.trim()"
+                  class="mt-2 text-sm leading-relaxed text-slate-800"
+                  data-testid="preview-front-render"
+                >
+                  <LearnerMarkdown :source="activeCard.front" />
+                </div>
               </div>
             </div>
 
@@ -546,6 +555,13 @@ function extractError(err: unknown, fallback: string): string {
                   placeholder="用精炼准确的话概括原理"
                   data-testid="preview-standard-input"
                 />
+                <div
+                  v-if="activeCard.back.standard.trim()"
+                  class="mt-2 text-sm leading-relaxed text-slate-800"
+                  data-testid="preview-standard-render"
+                >
+                  <LearnerMarkdown :source="activeCard.back.standard" />
+                </div>
               </div>
               <div>
                 <div class="mb-1 text-xs text-slate-500">因果链（每行一条，至少 1 条）</div>
@@ -556,6 +572,22 @@ function extractError(err: unknown, fallback: string): string {
                   placeholder="按因果顺序逐行填写步骤"
                   data-testid="preview-causal-chain-input"
                 />
+                <div
+                  v-if="splitLines(activeCard.back.causalChainText).length"
+                  class="mt-2 space-y-2"
+                  data-testid="preview-causal-render"
+                >
+                  <div
+                    v-for="(step, index) in splitLines(activeCard.back.causalChainText)"
+                    :key="`${index}-${step}`"
+                    class="flex items-start gap-2.5 text-sm leading-relaxed text-slate-800"
+                  >
+                    <span class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-blue-100 text-[11px] font-semibold text-blue-700">
+                      {{ index + 1 }}
+                    </span>
+                    <LearnerMarkdown class="min-w-0 flex-1" :source="step" />
+                  </div>
+                </div>
               </div>
               <div class="space-y-2">
                 <div class="mb-1 text-xs text-slate-500">关键图（优先 Mermaid；也可保留纯文本示意）</div>
@@ -578,6 +610,13 @@ function extractError(err: unknown, fallback: string): string {
                     placeholder="容易混淆的点（可为空）"
                     data-testid="preview-misconception-input"
                   />
+                  <div
+                    v-if="activeCard.back.misconception.trim()"
+                    class="mt-2 text-sm leading-relaxed text-slate-800"
+                    data-testid="preview-misconception-render"
+                  >
+                    <LearnerMarkdown :source="activeCard.back.misconception" />
+                  </div>
                 </div>
                 <div>
                   <div class="mb-1 text-xs text-slate-500">实际情况</div>
@@ -588,6 +627,13 @@ function extractError(err: unknown, fallback: string): string {
                     placeholder="对应的真相（可为空）"
                     data-testid="preview-reality-input"
                   />
+                  <div
+                    v-if="activeCard.back.reality.trim()"
+                    class="mt-2 text-sm leading-relaxed text-slate-800"
+                    data-testid="preview-reality-render"
+                  >
+                    <LearnerMarkdown :source="activeCard.back.reality" />
+                  </div>
                 </div>
               </div>
               <div>
@@ -599,6 +645,19 @@ function extractError(err: unknown, fallback: string): string {
                   placeholder="例如：报 Cannot assign requested address"
                   data-testid="preview-signals-input"
                 />
+                <div
+                  v-if="splitLines(activeCard.back.signalsText).length"
+                  class="mt-2 flex flex-wrap gap-2"
+                  data-testid="preview-signals-render"
+                >
+                  <div
+                    v-for="(signal, index) in splitLines(activeCard.back.signalsText)"
+                    :key="`${index}-${signal}`"
+                    class="w-fit max-w-full min-w-0 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs leading-relaxed text-amber-900"
+                  >
+                    <LearnerMarkdown :source="signal" />
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -610,15 +669,17 @@ function extractError(err: unknown, fallback: string): string {
               <div class="mt-3 grid gap-3 md:grid-cols-2">
                 <div class="rounded-lg border border-blue-100 bg-white p-3">
                   <div class="text-[11px] font-semibold text-blue-700">用户原话</div>
-                  <p class="mt-1 text-xs leading-relaxed text-slate-700 whitespace-pre-wrap">
-                    {{ activeCard.back.userWords || '暂无原话' }}
-                  </p>
+                  <div class="mt-1 text-xs leading-relaxed text-slate-700">
+                    <LearnerMarkdown v-if="activeCard.back.userWords" :source="activeCard.back.userWords" />
+                    <template v-else>暂无原话</template>
+                  </div>
                 </div>
                 <div class="rounded-lg border border-emerald-100 bg-white p-3">
                   <div class="text-[11px] font-semibold text-emerald-700">AI 纠正</div>
-                  <p class="mt-1 text-xs leading-relaxed text-slate-700 whitespace-pre-wrap">
-                    {{ activeCard.back.aiNote || '暂无 AI 纠正' }}
-                  </p>
+                  <div class="mt-1 text-xs leading-relaxed text-slate-700">
+                    <LearnerMarkdown v-if="activeCard.back.aiNote" :source="activeCard.back.aiNote" />
+                    <template v-else>暂无 AI 纠正</template>
+                  </div>
                 </div>
               </div>
             </div>

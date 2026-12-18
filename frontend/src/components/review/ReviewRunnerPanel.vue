@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import MermaidDiagram from '@/components/cards/MermaidDiagram.vue'
+import LearnerMarkdown from '@/components/markdown/LearnerMarkdown.vue'
 import {
   markReviewBlockedApi,
   submitReviewAnswerApi,
@@ -184,7 +185,9 @@ function goWorkspace() {
           <div class="text-xs font-semibold text-indigo-600 mb-1">
             第 {{ index + 1 }} / {{ items.length }} 项
           </div>
-          <h2 class="text-lg font-semibold text-slate-900">{{ current.title }}</h2>
+          <h2 class="text-lg font-semibold text-slate-900">
+            <LearnerMarkdown inline :source="current.title" />
+          </h2>
           <p class="text-sm text-slate-500 mt-1">
             {{ current.pointName }} · Box {{ current.box }} · 间隔 {{ current.intervalDays }} 天
           </p>
@@ -263,7 +266,9 @@ function goWorkspace() {
       data-testid="review-front"
     >
       <div class="text-xs font-semibold text-slate-500">正面场景题</div>
-      <p class="text-sm leading-relaxed text-slate-800 whitespace-pre-wrap">{{ current.front }}</p>
+      <div class="text-sm leading-relaxed text-slate-800">
+        <LearnerMarkdown v-if="current.front" :source="current.front" />
+      </div>
     </div>
 
     <div
@@ -273,9 +278,10 @@ function goWorkspace() {
     >
       <div>
         <div class="text-xs font-semibold text-amber-700 mb-2">原来的误区</div>
-        <p class="text-sm leading-relaxed text-slate-800 whitespace-pre-wrap">
-          {{ current.stage2Hint?.misconception || '这张卡片没有记录原误区' }}
-        </p>
+        <div class="text-sm leading-relaxed text-slate-800">
+          <LearnerMarkdown v-if="current.stage2Hint?.misconception" :source="current.stage2Hint.misconception" />
+          <template v-else>这张卡片没有记录原误区</template>
+        </div>
       </div>
       <MermaidDiagram :code="diagramCode" title="关键图" />
     </div>
@@ -288,42 +294,58 @@ function goWorkspace() {
       <div class="text-xs font-semibold text-slate-500">完整背面</div>
       <div>
         <div class="text-xs font-semibold text-slate-700 mb-1">标准说法</div>
-        <p class="text-sm leading-relaxed text-slate-800 whitespace-pre-wrap">{{ current.fullBack.standard }}</p>
+        <div class="text-sm leading-relaxed text-slate-800">
+          <LearnerMarkdown v-if="current.fullBack.standard" :source="current.fullBack.standard" />
+        </div>
       </div>
       <div v-if="current.fullBack.causalChain.length">
         <div class="text-xs font-semibold text-slate-700 mb-1">因果链</div>
         <ol class="list-decimal pl-5 text-sm text-slate-800 space-y-1">
-          <li v-for="(step, stepIndex) in current.fullBack.causalChain" :key="stepIndex">{{ step }}</li>
+          <li v-for="(step, stepIndex) in current.fullBack.causalChain" :key="stepIndex">
+            <LearnerMarkdown v-if="step" :source="step" />
+          </li>
         </ol>
       </div>
       <MermaidDiagram :code="diagramCode" title="关键图" />
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
         <div class="rounded-xl bg-amber-50 border border-amber-100 p-3">
           <div class="text-xs font-semibold text-amber-700 mb-1">原来的误区</div>
-          <p class="whitespace-pre-wrap text-slate-800">{{ current.fullBack.misconception || '未记录' }}</p>
+          <div class="text-slate-800">
+            <LearnerMarkdown v-if="current.fullBack.misconception" :source="current.fullBack.misconception" />
+            <template v-else>未记录</template>
+          </div>
         </div>
         <div class="rounded-xl bg-emerald-50 border border-emerald-100 p-3">
           <div class="text-xs font-semibold text-emerald-700 mb-1">真实情况</div>
-          <p class="whitespace-pre-wrap text-slate-800">{{ current.fullBack.reality || '未记录' }}</p>
+          <div class="text-slate-800">
+            <LearnerMarkdown v-if="current.fullBack.reality" :source="current.fullBack.reality" />
+            <template v-else>未记录</template>
+          </div>
         </div>
       </div>
       <div v-if="current.fullBack.signals.length" class="flex flex-wrap gap-2">
-        <el-tag v-for="signal in current.fullBack.signals" :key="signal" size="small" type="info">
-          {{ signal }}
-        </el-tag>
+        <div
+          v-for="signal in current.fullBack.signals"
+          :key="signal"
+          class="w-fit max-w-full min-w-0 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs leading-relaxed text-amber-900"
+        >
+          <LearnerMarkdown v-if="signal" :source="signal" />
+        </div>
       </div>
       <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2 text-sm">
         <div>
           <div class="text-xs font-semibold text-slate-500">你当时的原话</div>
-          <p class="whitespace-pre-wrap text-slate-800" data-testid="review-user-words">
-            {{ current.fullBack.userWords || '还没有保存原话' }}
-          </p>
+          <div class="text-slate-800" data-testid="review-user-words">
+            <LearnerMarkdown v-if="current.fullBack.userWords" :source="current.fullBack.userWords" />
+            <template v-else>还没有保存原话</template>
+          </div>
         </div>
         <div>
           <div class="text-xs font-semibold text-slate-500">AI 纠正</div>
-          <p class="whitespace-pre-wrap text-slate-800" data-testid="review-ai-note">
-            {{ current.fullBack.aiNote || '还没有纠正笔记' }}
-          </p>
+          <div class="text-slate-800" data-testid="review-ai-note">
+            <LearnerMarkdown v-if="current.fullBack.aiNote" :source="current.fullBack.aiNote" />
+            <template v-else>还没有纠正笔记</template>
+          </div>
         </div>
       </div>
     </div>
@@ -334,7 +356,9 @@ function goWorkspace() {
       data-testid="review-walkthrough"
     >
       <div class="text-xs font-semibold text-indigo-700 mb-2">因果链带练</div>
-      <p class="text-sm leading-relaxed text-slate-800 whitespace-pre-wrap">{{ current.walkthrough }}</p>
+      <div class="text-sm leading-relaxed text-slate-800">
+        <LearnerMarkdown :source="current.walkthrough" />
+      </div>
     </div>
 
     <div
@@ -343,18 +367,26 @@ function goWorkspace() {
       data-testid="review-feedback"
     >
       <div class="text-sm font-semibold text-slate-900">这次还没对上，可以补充后再交，或进入下一阶。</div>
-      <p class="text-sm text-slate-700 whitespace-pre-wrap">{{ current.feedback.feedback }}</p>
+      <LearnerMarkdown
+        v-if="current.feedback.feedback"
+        class="text-sm text-slate-700"
+        :source="current.feedback.feedback"
+      />
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
         <div v-if="current.feedback.matchedPoints.length">
           <div class="font-semibold text-emerald-700 mb-1">答对要点</div>
           <ul class="list-disc pl-4 text-slate-700 space-y-1">
-            <li v-for="point in current.feedback.matchedPoints" :key="point">{{ point }}</li>
+            <li v-for="point in current.feedback.matchedPoints" :key="point">
+              <LearnerMarkdown v-if="point" :source="point" />
+            </li>
           </ul>
         </div>
         <div v-if="current.feedback.missingPoints.length">
           <div class="font-semibold text-amber-700 mb-1">遗漏要点</div>
           <ul class="list-disc pl-4 text-slate-700 space-y-1">
-            <li v-for="point in current.feedback.missingPoints" :key="point">{{ point }}</li>
+            <li v-for="point in current.feedback.missingPoints" :key="point">
+              <LearnerMarkdown v-if="point" :source="point" />
+            </li>
           </ul>
         </div>
       </div>

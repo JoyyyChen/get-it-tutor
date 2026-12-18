@@ -30,6 +30,7 @@ import type {
 import FlashbackPanel from '@/components/workspace/FlashbackPanel.vue'
 import DiagnosePanel from '@/components/workspace/DiagnosePanel.vue'
 import QuizPanel from '@/components/workspace/QuizPanel.vue'
+import LearnerMarkdown from '@/components/markdown/LearnerMarkdown.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -445,7 +446,9 @@ onMounted(async () => {
               "
               @click="selectSession(s.id)"
             >
-              <div class="text-xs font-medium text-slate-800 line-clamp-2">{{ s.question }}</div>
+              <div class="text-xs font-medium text-slate-800 line-clamp-2">
+                <LearnerMarkdown inline :source="s.question" />
+              </div>
               <div class="mt-1.5 flex items-center justify-between gap-1 text-[11px] text-slate-400">
                 <span class="truncate">{{ s.pointName || s.phase }}</span>
                 <el-tag size="small" :type="statusTagType(s.status)" effect="plain">
@@ -567,26 +570,27 @@ onMounted(async () => {
             :class="msg.role === 'user' ? 'justify-end' : 'justify-start'"
           >
             <div
-              class="max-w-[82%] rounded-2xl px-4 py-3 text-sm whitespace-pre-wrap leading-relaxed"
+              class="max-w-[82%] min-w-0 rounded-2xl px-4 py-3 text-sm leading-relaxed"
               :class="
                 msg.role === 'user'
                   ? 'bg-blue-600 text-white rounded-br-sm'
                   : 'bg-slate-100 text-slate-800 rounded-bl-sm'
               "
             >
-              {{ msg.content }}
+              <LearnerMarkdown :source="msg.content" :inverse="msg.role === 'user'" />
             </div>
           </div>
 
           <!-- Optimistic Pending User Message + Live SSE Streaming Assistant Bubble -->
           <div v-if="streaming && pendingUserMessage" class="flex justify-end">
-            <div class="max-w-[82%] rounded-2xl rounded-br-sm px-4 py-3 text-sm bg-blue-600 text-white whitespace-pre-wrap">
-              {{ pendingUserMessage }}
+            <div class="max-w-[82%] min-w-0 rounded-2xl rounded-br-sm px-4 py-3 text-sm bg-blue-600 text-white leading-relaxed">
+              <LearnerMarkdown :source="pendingUserMessage" inverse />
             </div>
           </div>
           <div v-if="streaming" class="flex justify-start">
-            <div class="max-w-[82%] rounded-2xl rounded-bl-sm px-4 py-3 text-sm bg-slate-100 text-slate-800 whitespace-pre-wrap leading-relaxed">
-              {{ streamingText || '正在结合你的知识基线思考下一步拆解...' }}
+            <div class="max-w-[82%] min-w-0 rounded-2xl rounded-bl-sm px-4 py-3 text-sm bg-slate-100 text-slate-800 leading-relaxed">
+              <LearnerMarkdown v-if="streamingText" :source="streamingText" />
+              <template v-else>正在结合你的知识基线思考下一步拆解...</template>
               <span class="inline-block w-1.5 h-4 ml-1 bg-blue-500 animate-pulse align-middle" />
             </div>
           </div>
