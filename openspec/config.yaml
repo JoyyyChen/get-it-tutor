@@ -2,12 +2,12 @@ schema: spec-driven
 skillsScope: project
 
 context: |
-  - 技术栈：后端 Java 21、Spring Boot 3.5、Spring AI、MyBatis-Plus；前端 Vue 3、Vite、TypeScript、Tailwind CSS、Element Plus、ECharts、Mermaid；部署使用 Docker Compose + Nginx
-  - 数据库：PostgreSQL，业务表在 public schema，PgVector 向量表在 vector schema（不依赖 CREATE SCHEMA 权限）；对话历史持久化入库
+  - 技术栈：后端 Java 21、Spring Boot 3.5、Spring AI、MyBatis-Plus；前端 Vue 3、Vite、TypeScript、Tailwind CSS、Element Plus、ECharts、Mermaid、markdown-it、DOMPurify；部署使用 Docker Compose + Nginx
+  - 数据库：PostgreSQL，业务表在 public schema（8 张 `tutor_` 表，含 `tutor_review_items`），PgVector 向量表在 vector schema（不依赖 CREATE SCHEMA 权限）；对话历史持久化入库
   - 模型与向量：分步讲解用 DeepSeek SSE 流式输出，判分与制卡用结构化输出（Structured Output），Embedding 统一使用 DashScope 在线 API（text-embedding-v3）；PgVector 按 metadata 区分 personal_point（按 userId 隔离）与 public_kb（全局只读）
   - 状态机边界：教学阶段与知识点掌握状态只由 Java 确定性状态机写入；大模型只负责诊断、拆解、出题和判分，不得直接越权修改状态
   - 文档语言：所有 proposal、specs、design、tasks 一律使用中文编写
-  - 阶段状态：第一阶段（MVP）的六次变更（账号与游客体验 → 定级档案 → 辅导会话 → 知识卡片 → 间隔复习 → 个人档案页）已于 2026-12-17 全部归档，当前没有活动变更。后续阶段的范围和优先级需先向用户确认；仍一次只开一个变更，每次归档后再开下一个。第一阶段不做 PDF 导出、操作撤销（Undo）和对比评测实验，后续是否做另行确认
+  - 阶段状态：第一阶段（MVP）的六次变更（账号与游客体验 → 定级档案 → 辅导会话 → 知识卡片 → 间隔复习 → 个人档案页）已于 2026-12-17 归档。随后又归档两次：2026-12-19 的学习者 Markdown 阅读渲染，以及同日的悬停主框架导航。当前共 8 次变更已归档，openspec/specs 有 10 份规格，没有活动变更。后续阶段的范围和优先级需先向用户确认；仍一次只开一个变更，每次归档后再开下一个。第一阶段不做 PDF 导出、操作撤销（Undo）和对比评测实验，后续是否做另行确认
   - 行为依据：已归档行为以 openspec/specs 和当前代码为准。尚未归档的新产品决定写入 openspec/decisions.md，起草或实现相关变更前先读该文件；与 openspec/specs 冲突时以规格为准，并先问用户
   - 密钥安全：仓库内禁止写入任何真实 API Key 或数据库密码，仅提供 .env.example 占位符
 

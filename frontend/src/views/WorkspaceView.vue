@@ -32,8 +32,29 @@ import DiagnosePanel from '@/components/workspace/DiagnosePanel.vue'
 import QuizPanel from '@/components/workspace/QuizPanel.vue'
 import LearnerMarkdown from '@/components/markdown/LearnerMarkdown.vue'
 
+const WORKSPACE_SIDEBAR_COLLAPSED_KEY = 'git.workspaceSidebarCollapsed'
+
 const route = useRoute()
 const router = useRouter()
+
+function readWorkspaceSidebarCollapsed(): boolean {
+  try {
+    return localStorage.getItem(WORKSPACE_SIDEBAR_COLLAPSED_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+const sidebarCollapsed = ref(readWorkspaceSidebarCollapsed())
+
+function toggleWorkspaceSidebar() {
+  sidebarCollapsed.value = !sidebarCollapsed.value
+  try {
+    localStorage.setItem(WORKSPACE_SIDEBAR_COLLAPSED_KEY, sidebarCollapsed.value ? '1' : '0')
+  } catch {
+    // 这次查看先切换；写不进去时，刷新后回到展开。
+  }
+}
 
 const EXAMPLE_QUESTIONS = [
   'Redis BGSAVE 为什么不会瞬间把内存翻倍？',
@@ -374,9 +395,16 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="flex gap-5 h-[calc(100vh-8.5rem)] min-h-[540px]">
+  <div class="flex min-h-[540px] flex-1">
     <!-- Left Sidebar: New Session + Unfinished Points + Recent Sessions -->
-    <aside class="w-72 shrink-0 bg-white border border-slate-200 rounded-2xl flex flex-col overflow-hidden">
+    <aside
+      id="workspace-sidebar-panel"
+      class="workspace-sidebar flex min-w-0 shrink-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white"
+      :class="{ 'is-collapsed': sidebarCollapsed }"
+      :inert="sidebarCollapsed"
+      :aria-hidden="sidebarCollapsed"
+    >
+      <div class="workspace-sidebar-drawer flex h-full flex-col">
       <div class="p-3.5 border-b border-slate-100 flex items-center gap-2">
         <el-button
           type="primary"
@@ -459,10 +487,27 @@ onMounted(async () => {
           </div>
         </div>
       </div>
+      </div>
     </aside>
 
     <!-- Main Workspace Area -->
-    <section class="flex-1 min-w-0 bg-white border border-slate-200 rounded-2xl flex flex-col overflow-hidden">
+    <div class="relative flex min-h-0 min-w-0 flex-1">
+      <button
+        type="button"
+        class="workspace-edge-toggle"
+        data-testid="workspace-sidebar-toggle"
+        :aria-expanded="!sidebarCollapsed"
+        aria-controls="workspace-sidebar-panel"
+        :title="sidebarCollapsed ? '展开侧栏' : '收起侧栏'"
+        :aria-label="sidebarCollapsed ? '展开侧栏' : '收起侧栏'"
+        @click="toggleWorkspaceSidebar"
+      >
+        <svg viewBox="0 0 8 10" width="8" height="10" aria-hidden="true">
+          <path v-if="sidebarCollapsed" fill="currentColor" d="M1.2.8 6.8 5 1.2 9.2z" />
+          <path v-else fill="currentColor" d="M6.8.8 1.2 5l5.6 4.2z" />
+        </svg>
+      </button>
+      <section class="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white">
       <!-- Empty / New Question View -->
       <div v-if="!currentSession" class="flex-1 flex flex-col items-center justify-center p-8 max-w-2xl mx-auto w-full">
         <div class="text-center mb-6">
@@ -736,7 +781,8 @@ onMounted(async () => {
           </div>
         </div>
       </template>
-    </section>
+      </section>
+    </div>
 
     <!-- Park Dialog -->
     <el-dialog v-model="showParkDialog" title="先到这 · 保存学习断点" width="460px">
@@ -783,3 +829,69 @@ onMounted(async () => {
     </el-dialog>
   </div>
 </template>
+
+<style scoped>
+.workspace-sidebar {
+  width: 18rem;
+  margin-right: 1.25rem;
+  transition:
+    width 240ms ease-out,
+    margin-right 240ms ease-out;
+}
+
+.workspace-sidebar.is-collapsed {
+  width: 0;
+  margin-right: 0;
+  border-width: 0;
+  pointer-events: none;
+}
+
+.workspace-sidebar-drawer {
+  width: 18rem;
+  min-width: 18rem;
+  flex-shrink: 0;
+  transform: translateX(0);
+  transition: transform 240ms ease-out;
+}
+
+.workspace-sidebar.is-collapsed .workspace-sidebar-drawer {
+  transform: translateX(-18rem);
+}
+
+.workspace-edge-toggle {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  z-index: 20;
+  display: flex;
+  width: 18px;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  border: 1px solid #e2e8f0;
+  background: #fff;
+  color: #475569;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.08);
+  cursor: pointer;
+  padding: 0;
+}
+
+.workspace-edge-toggle:hover {
+  border-color: #2563eb;
+  color: #2563eb;
+}
+
+.workspace-edge-toggle:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-sidebar,
+  .workspace-sidebar-drawer {
+    transition-duration: 0ms;
+  }
+}
+</style>
